@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-11-29T02:22:13Z",
+  "updatedAt": "2026-11-29T07:01:30Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -139,6 +139,24 @@
           "targets": []
         }
       ]
+    },
+    {
+      "id": "aembers.gemineko-hive",
+      "name": "Gemineko Hive · 基米窝",
+      "version": "0.9.2",
+      "author": "AEmbers (AGY Dock 适配: HaoAn)",
+      "description": "Google Antigravity 主题引擎与社区主题商店：7 套光学主题、25 态伴生猫娘、12 个控件彩蛋、5 角色语音、17 项成就皮肤、表情包贴纸与口令换肤。",
+      "type": "node-cdp",
+      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/gemineko-hive-v0.9.2/aembers.gemineko-hive-v0.9.2.zip",
+      "homepage": "https://github.com/AEmbers/gemineko-hive",
+      "changelog": "- 原生接入 AGY Dock `node-cdp` 托管生命周期，免修改 `app.asar`、免开 `19222` 端口即可自动注入全套主题、伴生猫娘、彩蛋、语音与成就皮肤。\n- 完整保留 `~/.gemini/antigravity/sidecar_data/gemineko-hive` 原有用户配置、成就、皮肤与社区主题包，零数据丢失。\n- 新增 AGY Dock 原生设置页（`settings.html`），并在对话界面支持直接展开右侧 4 合 1 主题商店/工坊/成就浮窗。\n- 已通过 AGY Dock 安全扫描（`none` 零风险）并向 `AEmbers/gemineko-hive` 提交适配 PR，后续版本将自动同步上游发布。",
+      "sha256": "46bdcded0e2faa0146a1060ba593b6a6200bf6d584cb8284b95dad1530c71f4b",
+      "size": 61818166,
+      "publishedAt": "2026-11-29T07:01:30Z",
+      "releaseTag": "gemineko-hive-v0.9.2",
+      "upstreamRepo": "AEmbers/gemineko-hive",
+      "riskLevel": "none",
+      "riskFindings": []
     }
   ]
 }
