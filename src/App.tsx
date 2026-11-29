@@ -19,9 +19,9 @@ import {
   useI18n,
 } from "./lib/i18n";
 import { events, ipc, isTauriRuntime } from "./lib/ipc";
-import { ExternalPluginDetailPage } from "./pages/ExternalPluginDetailPage";
+import { ExternalPluginDetailPage, type DetailSectionKey } from "./pages/ExternalPluginDetailPage";
 import { LogsPage } from "./pages/LogsPage";
-import { MarketplacePage } from "./pages/MarketplacePage";
+import { MarketplacePage, type MarketTierKey } from "./pages/MarketplacePage";
 import { MyPluginsPage } from "./pages/MyPluginsPage";
 import { NativeExtensionsPage, type NativeSubTabId } from "./pages/NativeExtensionsPage";
 import { NativePluginDetailPage } from "./pages/NativePluginDetailPage";
@@ -45,8 +45,21 @@ import type {
 
 type ViewState =
   | { kind: "tab"; tab: NavTabId }
-  | { kind: "ext-detail"; pluginId: string }
-  | { kind: "nat-detail"; dirName: string };
+  | {
+      kind: "ext-detail";
+      pluginId: string;
+      fromTab: NavTabId;
+      remoteKey?: string;
+      remoteSnapshot?: RemotePluginInfo | null;
+      initialSection?: DetailSectionKey;
+    }
+  | { kind: "nat-detail"; dirName: string; fromTab: NavTabId };
+
+function getRemotePluginKey(
+  pkg: Pick<RemotePluginInfo, "id" | "tier" | "sourceRepo">,
+): string {
+  return `${pkg.tier || "official"}::${(pkg.sourceRepo || "").toLowerCase()}::${pkg.id.toLowerCase()}`;
+}
 
 type TransitionDir = "fade" | "forward" | "back" | "tab-next" | "tab-prev";
 
@@ -90,6 +103,7 @@ const DEFAULT_SITE_URL = "https://www.haoanlab.xyz";
 export default function App() {
   const { t, setLanguageMode, setSystemLang } = useI18n();
   const [view, setView] = useState<ViewState>({ kind: "tab", tab: "status" });
+  const [marketTier, setMarketTier] = useState<MarketTierKey>("official");
   const [nativeSubTab, setNativeSubTab] = useState<NativeSubTabId>("plugins");
   const [transitionDir, setTransitionDir] = useState<TransitionDir>("fade");
 
@@ -503,9 +517,9 @@ export default function App() {
 
   const activeNav: NavTabId =
     view.kind === "ext-detail"
-      ? "external"
+      ? view.fromTab
       : view.kind === "nat-detail"
-        ? "native"
+        ? view.fromTab
         : view.tab;
 
   // Navigation helpers
@@ -524,24 +538,45 @@ export default function App() {
     [activeNav, view],
   );
 
-  const openExternalDetail = useCallback((pluginId: string) => {
+  const openExternalDetail = useCallback(
+    (pluginId: string, fromTab: NavTabId = "external", initialSection?: DetailSectionKey) => {
+      setTransitionDir("forward");
+      setView({ kind: "ext-detail", pluginId, fromTab, initialSection });
+    },
+    [],
+  );
+
+  const openMarketPluginDetail = useCallback((pkg: RemotePluginInfo) => {
     setTransitionDir("forward");
-    setView({ kind: "ext-detail", pluginId });
+    setView({
+      kind: "ext-detail",
+      pluginId: pkg.id,
+      fromTab: "market",
+      remoteKey: getRemotePluginKey(pkg),
+      remoteSnapshot: pkg,
+      initialSection: "detail",
+    });
   }, []);
 
-  const openNativeDetail = useCallback((dirName: string) => {
+  const openNativeDetail = useCallback((dirName: string, fromTab: NavTabId = "native") => {
     setTransitionDir("forward");
-    setView({ kind: "nat-detail", dirName });
+    setView({ kind: "nat-detail", dirName, fromTab });
   }, []);
 
-  const backToExternalList = useCallback(() => {
+  const backFromExternalDetail = useCallback(() => {
     setTransitionDir("back");
-    setView({ kind: "tab", tab: "external" });
+    setView((prev) => ({
+      kind: "tab",
+      tab: prev.kind === "ext-detail" ? prev.fromTab : "external",
+    }));
   }, []);
 
   const backToNativeList = useCallback(() => {
     setTransitionDir("back");
-    setView({ kind: "tab", tab: "native" });
+    setView((prev) => ({
+      kind: "tab",
+      tab: prev.kind === "nat-detail" ? prev.fromTab : "native",
+    }));
   }, []);
 
   // Theme cycle
@@ -743,7 +778,7 @@ export default function App() {
         pushToast(t(`已移除 ${pluginId}`, `Removed ${pluginId}`), "ok");
       }
       if (returnToList) {
-        backToExternalList();
+        backFromExternalDetail();
       }
       await refreshAll(false);
       await refreshRemoteMarketplace(false);
@@ -1153,27 +1188,45 @@ export default function App() {
   const plugins = overview?.plugins ?? [];
   const marketBadgeCount =
     (remoteMarketplace?.updateCount ?? 0) + (remoteMarketplace?.newPluginCount ?? 0);
+  const selectedExternalRemoteRelease = useMemo(() => {
+    if (view.kind !== "ext-detail") return null;
+    if (remoteMarketplace) {
+      if (view.remoteKey) {
+        const exact = remoteMarketplace.plugins.find(
+          (item) => getRemotePluginKey(item) === view.remoteKey,
+        );
+        if (exact) return exact;
+      }
+      const byId = remoteMarketplace.plugins.find(
+        (item) => item.id.toLowerCase() === view.pluginId.toLowerCase(),
+      );
+      if (byId) return byId;
+    }
+    return view.remoteSnapshot ?? null;
+  }, [remoteMarketplace, view]);
   const selectedExternalPlugin =
-    view.kind === "ext-detail"
-      ? plugins.find((p) => p.id === view.pluginId) ?? null
-      : null;
-  const selectedExternalRemoteRelease =
-    selectedExternalPlugin && remoteMarketplace
-      ? remoteMarketplace.plugins.find(
-          (item) =>
-            item.id.toLowerCase() === selectedExternalPlugin.id.toLowerCase(),
-        ) ?? null
+    view.kind === "ext-detail" && !selectedExternalRemoteRelease?.conflictBlocked
+      ? plugins.find((p) => p.id.toLowerCase() === view.pluginId.toLowerCase()) ?? null
       : null;
   const selectedNativePlugin =
     view.kind === "nat-detail"
       ? nativePlugins.find((n) => n.dir === view.dirName) ?? null
       : null;
 
+  const extDetailBackLabel =
+    view.kind === "ext-detail"
+      ? view.fromTab === "market"
+        ? t("返回插件市场", "Back to Market")
+        : view.fromTab === "status"
+          ? t("返回运行状态", "Back to Status")
+          : t("返回我的插件", "Back to Plugins")
+      : t("返回我的插件", "Back to Plugins");
+
   const viewKey =
     view.kind === "tab"
       ? `tab:${view.tab}`
       : view.kind === "ext-detail"
-        ? `ext:${view.pluginId}`
+        ? `ext:${view.remoteKey ?? view.pluginId}`
         : `nat:${view.dirName}`;
 
   return (
@@ -1232,7 +1285,7 @@ export default function App() {
                 onSelectAccount={handleSelectQuotaAccount}
                 onRemoveCachedAccount={handleRemoveCachedQuotaAccount}
                 onStopPlugin={(pid) => handlePluginAction(pid, "stop")}
-                onOpenExternalDetail={openExternalDetail}
+                onOpenExternalDetail={(pluginId) => openExternalDetail(pluginId, "status")}
                 onNavigateExternal={() => selectTab("external")}
                 onNavigateMarket={() => selectTab("market")}
               />
@@ -1247,7 +1300,7 @@ export default function App() {
                 busyPluginId={busyPluginId}
                 onTogglePlugin={handleTogglePlugin}
                 onPluginAction={handlePluginAction}
-                onOpenDetail={openExternalDetail}
+                onOpenDetail={(pluginId) => openExternalDetail(pluginId, "external")}
                 onOpenCreateModal={() =>
                   setEditorState({
                     open: true,
@@ -1272,11 +1325,13 @@ export default function App() {
                 installingRemoteId={installingRemoteId}
                 updatingAllRemote={updatingAllRemote}
                 isDark={resolvedDark}
+                tier={marketTier}
+                onChangeTier={setMarketTier}
                 onInstallRemote={handleInstallRemotePlugin}
                 onUpdateAllRemote={handleUpdateAllRemotePlugins}
                 onRefreshRemote={() => refreshRemoteMarketplace(true)}
                 onOpenExternalUrl={(url) => handleOpenUpdateUrl(url)}
-                onManageInstalled={openExternalDetail}
+                onOpenDetail={openMarketPluginDetail}
                 onAddCustomRepo={handleAddCustomRepo}
                 onRemoveCustomRepo={handleRemoveCustomRepo}
                 onToggleCustomRepo={handleToggleCustomRepo}
@@ -1328,21 +1383,30 @@ export default function App() {
                 onCreateShortcuts={handleCreateShortcuts}
                 onCheckUpdates={handleCheckUpdates}
                 onOpenUpdateWebsite={() => handleOpenUpdateUrl()}
+                onOpenExternalUrl={(url) => handleOpenUpdateUrl(url)}
                 onToast={pushToast}
               />
             )}
 
             {view.kind === "ext-detail" &&
-              (selectedExternalPlugin ? (
+              (selectedExternalPlugin || selectedExternalRemoteRelease ? (
                 <ExternalPluginDetailPage
                   plugin={selectedExternalPlugin}
                   remoteRelease={selectedExternalRemoteRelease}
                   updatingRemote={
-                    updatingAllRemote || installingRemoteId === selectedExternalPlugin.id
+                    updatingAllRemote ||
+                    installingRemoteId ===
+                      (selectedExternalPlugin?.id ?? selectedExternalRemoteRelease?.id ?? "")
                   }
                   isDark={resolvedDark}
-                  busy={busyPluginId === selectedExternalPlugin.id}
-                  onBack={backToExternalList}
+                  busy={
+                    selectedExternalPlugin
+                      ? busyPluginId === selectedExternalPlugin.id
+                      : false
+                  }
+                  backLabel={extDetailBackLabel}
+                  initialSection={view.initialSection}
+                  onBack={backFromExternalDetail}
                   onDelete={(pluginId) =>
                     setDeleteTarget({
                       pluginId,
@@ -1365,8 +1429,8 @@ export default function App() {
                   <p className="text-[13.5px] text-[var(--text-muted)]">
                     {t("未找到该插件配置", "Plugin configuration not found")}
                   </p>
-                  <button type="button" onClick={backToExternalList} className="agy-btn">
-                    {t("返回我的插件", "Back to Plugins")}
+                  <button type="button" onClick={backFromExternalDetail} className="agy-btn">
+                    {extDetailBackLabel}
                   </button>
                 </div>
               ))}

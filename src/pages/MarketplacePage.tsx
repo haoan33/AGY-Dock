@@ -39,7 +39,7 @@ import type {
   ThirdPartyPreflightResult,
 } from "../types/ipc";
 
-type MarketTierKey = "official" | "third-party";
+export type MarketTierKey = "official" | "third-party";
 type MarketFilterKey = "all" | "updates";
 
 interface MarketplacePageProps {
@@ -48,11 +48,13 @@ interface MarketplacePageProps {
   installingRemoteId: string | null;
   updatingAllRemote: boolean;
   isDark: boolean;
+  tier?: MarketTierKey;
+  onChangeTier?: (tier: MarketTierKey) => void;
   onInstallRemote: (pkg: RemotePluginInfo) => void;
   onUpdateAllRemote: () => void;
   onRefreshRemote: () => void;
   onOpenExternalUrl: (url: string) => void;
-  onManageInstalled: (pluginId: string) => void;
+  onOpenDetail: (pkg: RemotePluginInfo) => void;
   onAddCustomRepo: (repoInput: string, label?: string) => Promise<void>;
   onRemoveCustomRepo: (repo: string) => Promise<void>;
   onToggleCustomRepo: (repo: string, enabled: boolean) => Promise<void>;
@@ -68,18 +70,22 @@ export function MarketplacePage({
   installingRemoteId,
   updatingAllRemote,
   isDark,
+  tier: controlledTier,
+  onChangeTier,
   onInstallRemote,
   onUpdateAllRemote,
   onRefreshRemote,
   onOpenExternalUrl,
-  onManageInstalled,
+  onOpenDetail,
   onAddCustomRepo,
   onRemoveCustomRepo,
   onToggleCustomRepo,
   onPreflightThirdParty,
 }: MarketplacePageProps) {
   const { isEn, t } = useI18n();
-  const [tier, setTier] = useState<MarketTierKey>("official");
+  const [internalTier, setInternalTier] = useState<MarketTierKey>("official");
+  const tier = controlledTier ?? internalTier;
+  const setTier = onChangeTier ?? setInternalTier;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<MarketFilterKey>("all");
   const [refreshing, setRefreshing] = useState(false);
@@ -405,71 +411,103 @@ export function MarketplacePage({
                     className="rounded-xl px-3.5 py-3 transition-colors hover:bg-[var(--bg-row-hover)]"
                   >
                     <div className="flex items-center gap-3.5">
-                      <PluginMonogram
-                        pluginId={pkg.id}
-                        pluginType={pkg.type}
-                        label={displayName}
-                        size={36}
-                        isDark={isDark}
-                      />
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => onOpenDetail(pkg)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            onOpenDetail(pkg);
+                          }
+                        }}
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                      >
+                        <PluginMonogram
+                          pluginId={pkg.id}
+                          pluginType={pkg.type}
+                          label={displayName}
+                          size={36}
+                          isDark={isDark}
+                        />
 
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
-                            {displayName}
-                          </span>
-                          <span className="shrink-0 rounded-md bg-[var(--bg-subtle)] px-1.5 py-[1px] font-mono-code text-[11px] font-medium text-[var(--text-muted)]">
-                            {formatVersionText(pkg.version)}
-                          </span>
-                          <AuthorBadge author={authorName} />
-                          <span className="hidden shrink-0 font-mono-code text-[11px] text-[var(--text-faint)] sm:inline">
-                            {pkg.type || "custom-cdp"}
-                          </span>
-                          {pkg.tier === "custom" && pkg.sourceRepo && (
-                            <span className="hidden shrink-0 rounded-md border border-[var(--border-hairline)] px-1.5 py-[1px] font-mono-code text-[10.5px] text-[var(--text-faint)] md:inline">
-                              {t("私人源: ", "Private: ")}
-                              {pkg.sourceRepo}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
+                              {displayName}
                             </span>
-                          )}
-                          {hasOfficialHighRisk && (
-                            <StatusPill tone="warn">{t("官方人工复核放行", "Official Reviewed")}</StatusPill>
-                          )}
-                          {hasLowRisk && (
-                            <StatusPill tone="warn">{t("低危敏感提醒", "Low Risk Notice")}</StatusPill>
-                          )}
-                          {pkg.conflictBlocked && (
-                            <StatusPill tone="danger">{t("ID 冲突已拦截", "ID Conflict Blocked")}</StatusPill>
-                          )}
-                          {pkg.size > 0 && (
-                            <span className="hidden shrink-0 text-[11px] tabular-nums text-[var(--text-faint)] lg:inline">
-                              · {formatBytes(pkg.size)}
+                            <span className="shrink-0 rounded-md bg-[var(--bg-subtle)] px-1.5 py-[1px] font-mono-code text-[11px] font-medium text-[var(--text-muted)]">
+                              {formatVersionText(pkg.version)}
                             </span>
-                          )}
-                          {pkg.homepage && (
-                            <button
-                              type="button"
-                              onClick={() => onOpenExternalUrl(pkg.homepage)}
-                              title={t(`打开主页：${pkg.homepage}`, `Open homepage: ${pkg.homepage}`)}
-                              className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--text-faint)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--link)]"
-                            >
-                              <ExternalLink className="h-3 w-3" />
-                            </button>
-                          )}
+                            <AuthorBadge author={authorName} />
+                            <span className="hidden shrink-0 font-mono-code text-[11px] text-[var(--text-faint)] sm:inline">
+                              {pkg.type || "custom-cdp"}
+                            </span>
+                            {pkg.tier === "custom" && pkg.sourceRepo && (
+                              <span className="hidden shrink-0 rounded-md border border-[var(--border-hairline)] px-1.5 py-[1px] font-mono-code text-[10.5px] text-[var(--text-faint)] md:inline">
+                                {t("私人源: ", "Private: ")}
+                                {pkg.sourceRepo}
+                              </span>
+                            )}
+                            {hasOfficialHighRisk && (
+                              <StatusPill tone="warn">{t("官方人工复核放行", "Official Reviewed")}</StatusPill>
+                            )}
+                            {hasLowRisk && (
+                              <StatusPill tone="warn">{t("低危敏感提醒", "Low Risk Notice")}</StatusPill>
+                            )}
+                            {pkg.conflictBlocked && (
+                              <StatusPill tone="danger">{t("ID 冲突已拦截", "ID Conflict Blocked")}</StatusPill>
+                            )}
+                            {pkg.size > 0 && (
+                              <span className="hidden shrink-0 text-[11px] tabular-nums text-[var(--text-faint)] lg:inline">
+                                · {formatBytes(pkg.size)}
+                              </span>
+                            )}
+                            {pkg.homepage && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenExternalUrl(pkg.homepage);
+                                }}
+                                title={t(`打开主页：${pkg.homepage}`, `Open homepage: ${pkg.homepage}`)}
+                                className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--text-faint)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--link)]"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                              </button>
+                            )}
+                          </div>
+                          <p className="mt-0.5 truncate text-[12.5px] text-[var(--text-muted)]">
+                            {descText}
+                          </p>
                         </div>
-                        <p className="mt-0.5 truncate text-[12.5px] text-[var(--text-muted)]">
-                          {descText}
-                        </p>
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2">
                         {pkg.conflictBlocked ? (
-                          <StatusPill tone="danger">{t("禁止覆盖官方", "Official Protected")}</StatusPill>
+                          <>
+                            <StatusPill tone="danger">{t("禁止覆盖官方", "Official Protected")}</StatusPill>
+                            <button
+                              type="button"
+                              onClick={() => onOpenDetail(pkg)}
+                              className="agy-btn px-3 py-1.5 text-[12.5px]"
+                            >
+                              {t("详情", "Details")}
+                            </button>
+                          </>
                         ) : pkg.hasUpdate || pkg.status === "update-available" ? (
                           <>
                             <StatusPill tone="warn">
                               {t("可更新", "Update")} {formatVersionText(pkg.installedVersion)} →{" "}
                               {formatVersionText(pkg.version)}
                             </StatusPill>
+                            <button
+                              type="button"
+                              onClick={() => onOpenDetail(pkg)}
+                              className="agy-btn px-3 py-1.5 text-[12.5px]"
+                            >
+                              {t("详情", "Details")}
+                            </button>
                             <button
                               type="button"
                               disabled={busyAny}
@@ -485,10 +523,10 @@ export function MarketplacePage({
                             <StatusPill tone="ok">{t("已是最新", "Up to date")}</StatusPill>
                             <button
                               type="button"
-                              onClick={() => onManageInstalled(pkg.id)}
+                              onClick={() => onOpenDetail(pkg)}
                               className="agy-btn px-3 py-1.5 text-[12.5px]"
                             >
-                              {t("管理", "Manage")}
+                              {t("详情", "Details")}
                             </button>
                             <button
                               type="button"
@@ -507,6 +545,13 @@ export function MarketplacePage({
                             ) : (
                               <StatusPill tone="muted">{t("未安装", "Available")}</StatusPill>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => onOpenDetail(pkg)}
+                              className="agy-btn px-3 py-1.5 text-[12.5px]"
+                            >
+                              {t("详情", "Details")}
+                            </button>
                             <button
                               type="button"
                               disabled={busyAny}

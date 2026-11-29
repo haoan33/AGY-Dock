@@ -6,6 +6,28 @@ Format follows the rules in `AGY-Launcher/AGENTS.md` and Semantic Versioning (`M
 
 ---
 
+## [v2.10.1] - 2026-11-29 15:05
+### Summary
+- Replace the "Manage" button with "Details" in the Marketplace list and add a "Details" button (plus clickable info area) for uninstalled, updatable, and conflict-blocked marketplace entries.
+- Extend `ExternalPluginDetailPage` to support uninstalled marketplace plugins with full description, security review/scan notices, full release changelog, metadata specs (author, package size, release tag, publish time, upstream repo, homepage, SHA-256), and direct installation with seamless upgrade to the installed view.
+- Preserve source-aware detail navigation ("return to where you came from"): keep top navigation highlighted on the source tab (`market`, `external`, or `status`), localize the back button label accordingly, preserve Official/Third-Party marketplace tab selection on return, and return to the originating page after deleting a plugin.
+- Add an "About AGY Dock" card at the bottom of the Settings page featuring author attribution (`HaoAn @haoan33`), GitHub repository link (`https://github.com/haoan33/AGY-Dock`), website link (`https://www.haoanlab.xyz`), and a bilingual "Star on GitHub" call-to-action button.
+- Isolate `marketplace::tests::end_to_end_fallback_and_remote_install_and_mark_seen` from live third-party catalog fetches by mocking `third_party_catalog_url` on the local test server.
+- Bump synchronized version manifests to `2.10.1` (PATCH release).
+
+### Files Changed
+- `src/pages/MarketplacePage.tsx` — rename "Manage" to "Details", add "Details" button across all plugin states, support clickable card info area and controlled tier state.
+- `src/pages/ExternalPluginDetailPage.tsx` — support uninstalled marketplace plugin detail view, dynamic `backLabel`, `initialSection`, and security/metadata cards.
+- `src/App.tsx` — track `fromTab`, `remoteKey`, `remoteSnapshot`, `initialSection`, and `marketTier` for source-aware detail navigation and wire external URL opening in Settings.
+- `src/pages/SettingsPage.tsx` — add bilingual "About AGY Dock" card with author, repository, website, and Star on GitHub button.
+- `src-tauri/src/marketplace.rs` — mock `third_party_catalog_url` in `end_to_end_fallback_and_remote_install_and_mark_seen` so unit tests do not depend on live third-party catalog entries.
+- `VERSION`, `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`, `AGY-Launcher/server.mjs`, `AGY-Launcher/lib/process-manager.mjs`, `README.md`, `README_EN.md`, `CHANGELOG.md`, `AGY-Launcher/MAINTENANCE_LOG.md` — synchronized `2.10.1` version bump, changelog, and maintenance log.
+
+### Verification
+- `npm run build` (`tsc --noEmit && vite build`) -> built 2281 modules in 4.22s, 0 errors.
+- `node --test scripts/process-plugin-submission.test.mjs AGY-Launcher/tests/process-manager.test.mjs` -> 18 passed, 0 failed.
+- `cargo test --manifest-path src-tauri/Cargo.toml` -> 68 passed, 0 failed (`agy_dock_lib`).
+
 ## [v2.10.0] - 2026-11-27 22:32
 ### Summary
 - Add full English UI localization across all frontend pages, modals, tooltips, charts, status pills, toasts, and backend user-facing strings (Windows tray menu, file picker titles, storage tree/inspector descriptions, MCP/Skills/Rules labels, HaoAn Lab update fallbacks, security scan summary, and marketplace sync messages).

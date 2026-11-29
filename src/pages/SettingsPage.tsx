@@ -10,10 +10,13 @@ import {
   Search,
   Sparkles,
   Square,
+  Star,
   Trash2,
+  User,
   Wand2,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { BrandMark } from "../components/BrandMark";
 import {
   MOTION_EASE,
   SegmentedControl,
@@ -37,6 +40,11 @@ import type {
   UpdateCheckResult,
 } from "../types/ipc";
 
+const AUTHOR_NAME = "HaoAn";
+const AUTHOR_URL = "https://github.com/haoan33";
+const REPO_URL = "https://github.com/haoan33/AGY-Dock";
+const SITE_URL = "https://www.haoanlab.xyz";
+
 interface SettingsPageProps {
   overview: OverviewSnapshot | null;
   updateResult: UpdateCheckResult | null;
@@ -49,6 +57,7 @@ interface SettingsPageProps {
   onCreateShortcuts: () => void;
   onCheckUpdates: () => void;
   onOpenUpdateWebsite: () => void;
+  onOpenExternalUrl: (url: string) => void;
   onToast: (message: string, tone?: "info" | "ok" | "warn" | "error") => void;
 }
 
@@ -64,6 +73,7 @@ export function SettingsPage({
   onCreateShortcuts,
   onCheckUpdates,
   onOpenUpdateWebsite,
+  onOpenExternalUrl,
   onToast,
 }: SettingsPageProps) {
   const { languageMode, systemLang, t } = useI18n();
@@ -690,6 +700,84 @@ export function SettingsPage({
                 disabled={saving}
               />
             </label>
+          </div>
+        </section>
+
+        {/* Card 7: About & Support */}
+        <section className="agy-card p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <BrandMark size={30} className="shrink-0" />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-[13.5px] font-semibold text-[var(--text-primary)]">
+                    {t("关于 AGY Dock", "About AGY Dock")}
+                  </h3>
+                  {currentVersion && (
+                    <span className="rounded-md bg-[var(--bg-subtle)] px-1.5 py-[1px] font-mono-code text-[11px] font-medium text-[var(--text-muted)]">
+                      v{currentVersion}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--text-muted)]">
+                  {t(
+                    "如果 AGY Dock 对你有帮助，欢迎去 GitHub 仓库点个 Star 支持一下作者！",
+                    "If AGY Dock helps your workflow, consider starring the repo on GitHub to support the project!",
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onOpenExternalUrl(REPO_URL)}
+              className="agy-btn-primary shrink-0"
+            >
+              <Star className="h-3.5 w-3.5 fill-current" />
+              <span>{t("去仓库点个 Star 支持一下", "Star on GitHub")}</span>
+            </button>
+          </div>
+
+          <div className="agy-inset mt-3.5 space-y-2.5 px-4 py-3 text-[12.5px]">
+            <div className="grid grid-cols-[88px_1fr] items-center gap-3">
+              <span className="font-medium text-[var(--text-muted)]">{t("作者", "Author")}</span>
+              <div className="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenExternalUrl(AUTHOR_URL)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-[var(--text-primary)] transition-colors hover:text-[var(--link)] hover:underline"
+                >
+                  <User className="h-3.5 w-3.5 text-[var(--text-faint)]" />
+                  <span>{AUTHOR_NAME}</span>
+                  <span className="font-mono-code text-[11.5px] text-[var(--text-faint)]">@haoan33</span>
+                  <ExternalLink className="h-3 w-3 opacity-70" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-[88px_1fr] items-center gap-3">
+              <span className="font-medium text-[var(--text-muted)]">{t("开源仓库", "Repository")}</span>
+              <button
+                type="button"
+                onClick={() => onOpenExternalUrl(REPO_URL)}
+                className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 text-left font-mono-code text-[12px] text-[var(--link)] hover:underline"
+              >
+                <span className="truncate">{REPO_URL}</span>
+                <ExternalLink className="h-3 w-3 shrink-0" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-[88px_1fr] items-center gap-3">
+              <span className="font-medium text-[var(--text-muted)]">{t("官方网站", "Website")}</span>
+              <button
+                type="button"
+                onClick={() => onOpenExternalUrl(SITE_URL)}
+                className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 text-left font-mono-code text-[12px] text-[var(--link)] hover:underline"
+              >
+                <span className="truncate">{SITE_URL}</span>
+                <ExternalLink className="h-3 w-3 shrink-0" />
+              </button>
+            </div>
           </div>
         </section>
       </div>

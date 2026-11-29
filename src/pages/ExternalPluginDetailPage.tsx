@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   ArrowLeft,
   Download,
   ExternalLink,
@@ -7,15 +8,21 @@ import {
   RefreshCw,
   RotateCw,
   ScrollText,
+  ShieldAlert,
   Square,
   Trash2,
 } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { PluginMonogram } from "../components/BrandMark";
-import { MOTION_EASE, MOTION_SPRING } from "../components/MotionPrimitives";
+import { MOTION_EASE, MOTION_SPRING, StatusPill } from "../components/MotionPrimitives";
 import { ReleaseNotes } from "../components/ReleaseNotes";
-import { formatBytes, formatErrorMessage, formatVersionText } from "../lib/format";
-import { useI18n } from "../lib/i18n";
+import {
+  formatBytes,
+  formatErrorMessage,
+  formatVersionText,
+  sanitizePlainText,
+} from "../lib/format";
+import { localizeSecurityFinding, useI18n } from "../lib/i18n";
 import { ipc, isTauriRuntime } from "../lib/ipc";
 import type {
   PluginRuntimeStatus,
@@ -23,14 +30,16 @@ import type {
   RemotePluginInfo,
 } from "../types/ipc";
 
-type DetailSectionKey = "settings" | "detail";
+export type DetailSectionKey = "settings" | "detail";
 
 interface ExternalPluginDetailPageProps {
-  plugin: PluginRuntimeStatus;
+  plugin: PluginRuntimeStatus | null;
   remoteRelease?: RemotePluginInfo | null;
   updatingRemote?: boolean;
   isDark: boolean;
   busy?: boolean;
+  backLabel?: string;
+  initialSection?: DetailSectionKey;
   onBack: () => void;
   onDelete: (pluginId: string) => void;
   onAction: (pluginId: string, action: "start" | "stop" | "restart") => void;
@@ -38,6 +47,20 @@ interface ExternalPluginDetailPageProps {
   onUpdateRemote?: (pkg: RemotePluginInfo) => void;
   onOpenUrl?: (url: string) => void;
   onToast?: (message: string, tone?: "info" | "ok" | "warn" | "error") => void;
+}
+
+function formatPublishedAt(raw: string | null | undefined): string {
+  const text = String(raw ?? "").trim();
+  if (!text) return "";
+  const ts = Date.parse(text);
+  if (Number.isNaN(ts)) return text;
+  const d = new Date(ts);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mi = String(d.getMinutes()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
 }
 
 function buildInjectedBridgeHead(
@@ -348,6 +371,8 @@ export function ExternalPluginDetailPage({
   updatingRemote = false,
   isDark,
   busy = false,
+  backLabel,
+  initialSection,
   onBack,
   onDelete,
   onAction,
@@ -356,10 +381,15 @@ export function ExternalPluginDetailPage({
   onOpenUrl,
   onToast,
 }: ExternalPluginDetailPageProps) {
-  const { lang, t } = useI18n();
+  const { isEn, lang, t } = useI18n();
   const prefersReduced = useReducedMotion();
+  const pluginId = plugin?.id ?? remoteRelease?.id ?? "";
+  const pluginVersion = plugin?.version ?? remoteRelease?.version ?? "";
+  const pluginHasSettings = Boolean(plugin?.hasSettings);
+  const pluginRunning = Boolean(plugin?.running);
+
   const [settingsData, setSettingsData] = useState<PluginSettingsPageData | null>(null);
-  const [loadingSettings, setLoadingSettings] = useState<boolean>(() => Boolean(plugin.hasSettings));
+  const [loadingSettings, setLoadingSettings] = useState<boolean>(() => pluginHasSettings);
   const [settingsError, setSettingsError] = useState<string>("");
   const [iframeHeight, setIframeHeight] = useState<number>(360);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -372,23 +402,35 @@ export function ExternalPluginDetailPage({
   onToastRef.current = onToast;
 
   const supportsSettings = useMemo(() => {
+    if (!plugin) return false;
     if (settingsData && settingsData.pluginId === plugin.id) {
       return Boolean(settingsData.hasSettings && settingsData.html.trim());
     }
     return Boolean(plugin.hasSettings);
-  }, [plugin.id, plugin.hasSettings, settingsData]);
+  }, [plugin, settingsData]);
 
-  const [activeTab, setActiveTab] = useState<DetailSectionKey>(() =>
-    plugin.hasSettings ? "settings" : "detail",
-  );
+  const preferredTab: DetailSectionKey =
+    initialSection === "detail"
+      ? "detail"
+      : pluginHasSettings
+        ? "settings"
+        : "detail";
+
+  const [activeTab, setActiveTab] = useState<DetailSectionKey>(() => preferredTab);
 
   // Sync default tab when switching plugins or when settings availability is resolved
   useEffect(() => {
-    setActiveTab(plugin.hasSettings ? "settings" : "detail");
+    setActiveTab(preferredTab);
     setIframeHeight(360);
-  }, [plugin.id, plugin.hasSettings]);
+  }, [pluginId, preferredTab]);
 
   const fetchSettingsPage = useCallback(async () => {
+    if (!plugin) {
+      setSettingsData(null);
+      setSettingsError("");
+      setLoadingSettings(false);
+      return;
+    }
     if (!isTauriRuntime()) {
       setLoadingSettings(false);
       return;
@@ -410,7 +452,7 @@ export function ExternalPluginDetailPage({
       setLoadingSettings(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plugin.id, plugin.version, plugin.hasSettings]);
+  }, [plugin?.id, plugin?.version, plugin?.hasSettings]);
 
   useEffect(() => {
     void fetchSettingsPage();
@@ -452,14 +494,15 @@ export function ExternalPluginDetailPage({
       {
         source: "agy-manager-host",
         type: "runtime-changed",
-        running: Boolean(plugin.running),
+        running: pluginRunning,
       },
       "*",
     );
-  }, [plugin.running]);
+  }, [pluginRunning]);
 
   // Handle postMessage calls from the sandboxed plugin settings iframe
   useEffect(() => {
+    if (!plugin) return;
     const onMessage = async (event: MessageEvent) => {
       if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) {
         return;
@@ -547,10 +590,10 @@ export function ExternalPluginDetailPage({
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [plugin.id, t]);
+  }, [plugin, t]);
 
   const composedSrcDoc = useMemo(() => {
-    if (!settingsData?.hasSettings || !settingsData.html.trim()) return "";
+    if (!plugin || !settingsData?.hasSettings || !settingsData.html.trim()) return "";
     return composePluginSettingsSrcDoc(
       settingsData.html,
       plugin,
@@ -559,35 +602,82 @@ export function ExternalPluginDetailPage({
     );
     // Re-compose only when HTML or plugin identity/version changes; theme & settings updates go via postMessage
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settingsData?.hasSettings, settingsData?.html, plugin.id, plugin.version]);
+  }, [settingsData?.hasSettings, settingsData?.html, pluginId, pluginVersion]);
 
-  const pids = plugin.pids ?? [];
-  const memBytes = plugin.memoryBytes || 0;
-  const running = plugin.running;
-  const enabled = plugin.enabled !== false;
+  const isInstalled = Boolean(plugin);
+  const displayName = plugin
+    ? plugin.name || plugin.id
+    : sanitizePlainText(remoteRelease?.name) || remoteRelease?.id || "";
+  const displayType = plugin?.type || remoteRelease?.type || "custom-cdp";
+  const displayDescription = plugin
+    ? plugin.description || t("外部托管插件", "External managed plugin")
+    : sanitizePlainText(remoteRelease?.description) ||
+      t(`${remoteRelease?.id || ""} 远程扩展包`, `${remoteRelease?.id || ""} remote plugin package`);
+  const displayHomepage = (plugin?.homepage || remoteRelease?.homepage || "").trim();
+
+  const pids = plugin?.pids ?? [];
+  const memBytes = plugin?.memoryBytes || 0;
+  const running = Boolean(plugin?.running);
+  const enabled = plugin ? plugin.enabled !== false : false;
 
   let statusColor = "var(--text-faint)";
-  let statusText = t("○ 待命", "○ Idle");
-  if (running) {
-    statusColor = "var(--ok)";
-    const pidPart = pids.length > 0 ? t(` · 进程 ${pids.join(", ")}`, ` · PID ${pids.join(", ")}`) : "";
-    const memPart = memBytes > 0 ? t(` · 内存 ${formatBytes(memBytes)}`, ` · Memory ${formatBytes(memBytes)}`) : "";
-    statusText = `${t("● 运行中", "● Running")}${pidPart}${memPart}`;
-  } else if (!enabled) {
-    statusColor = "var(--warn)";
-    statusText = t("已禁用", "Disabled");
+  let statusText = t("○ 未安装", "○ Not Installed");
+  if (plugin) {
+    statusText = t("○ 待命", "○ Idle");
+    if (running) {
+      statusColor = "var(--ok)";
+      const pidPart = pids.length > 0 ? t(` · 进程 ${pids.join(", ")}`, ` · PID ${pids.join(", ")}`) : "";
+      const memPart = memBytes > 0 ? t(` · 内存 ${formatBytes(memBytes)}`, ` · Memory ${formatBytes(memBytes)}`) : "";
+      statusText = `${t("● 运行中", "● Running")}${pidPart}${memPart}`;
+    } else if (!enabled) {
+      statusColor = "var(--warn)";
+      statusText = t("已禁用", "Disabled");
+    }
+  } else if (remoteRelease) {
+    if (remoteRelease.conflictBlocked) {
+      statusColor = "var(--danger)";
+      statusText = t("ID 冲突已拦截 · 禁止覆盖官方插件", "ID Conflict Blocked · Official Protected");
+    } else if (remoteRelease.isNew || remoteRelease.status === "new") {
+      statusColor = "var(--info)";
+      statusText = t("● 新上架 · 未安装", "● New · Not Installed");
+    }
   }
 
   let healthText = t("命令行特征监测", "Process match monitor");
-  const health = plugin.health;
+  const health = plugin?.health;
   if (health && typeof health === "object" && "port" in health && health.port) {
     healthText = t(`HTTP :${String(health.port)} 正常`, `HTTP :${String(health.port)} OK`);
   } else if (health) {
     healthText = t("通过", "Healthy");
   }
 
-  const fullCommand = `${plugin.command || ""} ${(plugin.launchArgs ?? []).join(" ")}`.trim() || "-";
+  const fullCommand = plugin
+    ? `${plugin.command || ""} ${(plugin.launchArgs ?? []).join(" ")}`.trim() || "-"
+    : "-";
   const effectiveTab: DetailSectionKey = supportsSettings ? activeTab : "detail";
+
+  const hasOfficialHighRisk =
+    remoteRelease?.tier === "official" && remoteRelease.riskLevel === "high";
+  const hasLowRisk =
+    remoteRelease?.riskLevel === "low" && (remoteRelease.riskFindings?.length ?? 0) > 0;
+  const marketTierLabel = remoteRelease
+    ? remoteRelease.tier === "custom"
+      ? t(
+          `私人仓库${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
+          `Private Repo${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
+        )
+      : remoteRelease.tier === "third-party"
+        ? t(
+            `第三方市场${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
+            `Third-Party Market${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
+          )
+        : t(
+            `官方认证市场${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
+            `Official Verified Market${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
+          )
+    : "";
+  const publishedAtText = formatPublishedAt(remoteRelease?.publishedAt);
+  const resolvedBackLabel = backLabel || t("返回我的插件", "Back to Plugins");
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3.5">
@@ -599,18 +689,36 @@ export function ExternalPluginDetailPage({
           className="group inline-flex cursor-pointer items-center gap-1.5 text-[13px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
         >
           <ArrowLeft className="h-4 w-4 transition-transform duration-150 group-hover:-translate-x-0.5" />
-          <span>{t("返回我的插件", "Back to Plugins")}</span>
+          <span>{resolvedBackLabel}</span>
         </button>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onDelete(plugin.id)}
-            className="agy-btn-danger-ghost"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>{t("移除", "Remove")}</span>
-          </button>
+          {plugin ? (
+            <button
+              type="button"
+              onClick={() => onDelete(plugin.id)}
+              className="agy-btn-danger-ghost"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>{t("移除", "Remove")}</span>
+            </button>
+          ) : remoteRelease ? (
+            <StatusPill
+              tone={
+                remoteRelease.conflictBlocked
+                  ? "danger"
+                  : remoteRelease.isNew || remoteRelease.status === "new"
+                    ? "info"
+                    : "muted"
+              }
+            >
+              {remoteRelease.conflictBlocked
+                ? t("禁止覆盖官方", "Official Protected")
+                : remoteRelease.isNew || remoteRelease.status === "new"
+                  ? t("新插件", "New")
+                  : t("未安装", "Available")}
+            </StatusPill>
+          ) : null}
         </div>
       </div>
 
@@ -623,26 +731,40 @@ export function ExternalPluginDetailPage({
         {/* Hero */}
         <div className="flex shrink-0 items-start gap-4">
           <PluginMonogram
-            pluginId={plugin.id}
-            pluginType={plugin.type}
-            label={plugin.name}
+            pluginId={pluginId}
+            pluginType={displayType}
+            label={displayName}
             size={56}
             isDark={isDark}
           />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-[19px] font-bold tracking-tight text-[var(--text-primary)]">
-                {plugin.name || plugin.id}
+                {displayName}
               </h1>
               <span
-                title={t(`插件编号：${plugin.id}`, `Plugin ID: ${plugin.id}`)}
+                title={t(`插件编号：${pluginId}`, `Plugin ID: ${pluginId}`)}
                 className="shrink-0 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-2 py-[2px] font-mono-code text-[11.5px] text-[var(--text-muted)]"
               >
-                ID: {plugin.id}
+                ID: {pluginId}
               </span>
+              {!isInstalled && remoteRelease?.version && (
+                <span className="shrink-0 rounded-md bg-[var(--bg-subtle)] px-2 py-[2px] font-mono-code text-[11.5px] font-medium text-[var(--text-muted)]">
+                  {formatVersionText(remoteRelease.version)}
+                </span>
+              )}
+              {hasOfficialHighRisk && (
+                <StatusPill tone="warn">{t("官方人工复核放行", "Official Reviewed")}</StatusPill>
+              )}
+              {hasLowRisk && (
+                <StatusPill tone="warn">{t("低危敏感提醒", "Low Risk Notice")}</StatusPill>
+              )}
+              {remoteRelease?.conflictBlocked && (
+                <StatusPill tone="danger">{t("ID 冲突已拦截", "ID Conflict Blocked")}</StatusPill>
+              )}
             </div>
             <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-muted)]">
-              {plugin.description || t("外部托管插件", "External managed plugin")}
+              {displayDescription}
             </p>
             <div
               className="mt-2 text-[12.5px] font-semibold tabular-nums"
@@ -656,62 +778,94 @@ export function ExternalPluginDetailPage({
         {/* Actions + Optional Segmented View Switcher */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              disabled={busy || running}
-              onClick={() => onAction(plugin.id, "start")}
-              className="agy-btn-primary"
-            >
-              <Play className="h-3.5 w-3.5" />
-              <span>{running ? t("运行中", "Running") : t("启动", "Start")}</span>
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onAction(plugin.id, "restart")}
-              className="agy-btn"
-            >
-              <RotateCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />
-              <span>{t("重启", "Restart")}</span>
-            </button>
-            <button
-              type="button"
-              disabled={busy || !running}
-              onClick={() => onAction(plugin.id, "stop")}
-              className="agy-btn"
-            >
-              <Square className="h-3.5 w-3.5" />
-              <span>{t("停止", "Stop")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenLog(plugin.id)}
-              className="agy-btn"
-            >
-              <ScrollText className="h-3.5 w-3.5" />
-              <span>{t("实时日志", "Live Logs")}</span>
-            </button>
-            {remoteRelease?.hasUpdate && onUpdateRemote && (
-              <button
-                type="button"
-                disabled={busy || updatingRemote}
-                onClick={() => onUpdateRemote(remoteRelease)}
-                className="agy-btn-primary"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>
-                  {updatingRemote
-                    ? t("更新中...", "Updating...")
-                    : t(
-                        `更新到 ${formatVersionText(remoteRelease.version)}`,
-                        `Update to ${formatVersionText(remoteRelease.version)}`,
-                      )}
-                </span>
-              </button>
-            )}
+            {plugin ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy || running}
+                  onClick={() => onAction(plugin.id, "start")}
+                  className="agy-btn-primary"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  <span>{running ? t("运行中", "Running") : t("启动", "Start")}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onAction(plugin.id, "restart")}
+                  className="agy-btn"
+                >
+                  <RotateCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />
+                  <span>{t("重启", "Restart")}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !running}
+                  onClick={() => onAction(plugin.id, "stop")}
+                  className="agy-btn"
+                >
+                  <Square className="h-3.5 w-3.5" />
+                  <span>{t("停止", "Stop")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenLog(plugin.id)}
+                  className="agy-btn"
+                >
+                  <ScrollText className="h-3.5 w-3.5" />
+                  <span>{t("实时日志", "Live Logs")}</span>
+                </button>
+                {remoteRelease?.hasUpdate && onUpdateRemote && (
+                  <button
+                    type="button"
+                    disabled={busy || updatingRemote}
+                    onClick={() => onUpdateRemote(remoteRelease)}
+                    className="agy-btn-primary"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>
+                      {updatingRemote
+                        ? t("更新中...", "Updating...")
+                        : t(
+                            `更新到 ${formatVersionText(remoteRelease.version)}`,
+                            `Update to ${formatVersionText(remoteRelease.version)}`,
+                          )}
+                    </span>
+                  </button>
+                )}
+              </>
+            ) : remoteRelease ? (
+              <>
+                {!remoteRelease.conflictBlocked && onUpdateRemote && (
+                  <button
+                    type="button"
+                    disabled={busy || updatingRemote}
+                    onClick={() => onUpdateRemote(remoteRelease)}
+                    className="agy-btn-primary"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>
+                      {updatingRemote
+                        ? t("下载中...", "Downloading...")
+                        : t("下载安装", "Install")}
+                    </span>
+                  </button>
+                )}
+                {displayHomepage && onOpenUrl && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenUrl(displayHomepage)}
+                    className="agy-btn"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span>{t("打开项目主页", "Open Homepage")}</span>
+                  </button>
+                )}
+              </>
+            ) : null}
           </div>
 
-          {supportsSettings && (
+          {supportsSettings && plugin && (
             <LayoutGroup id={`ext-plugin-view-${plugin.id}`}>
               <div
                 role="tablist"
@@ -755,7 +909,7 @@ export function ExternalPluginDetailPage({
         </div>
 
         {/* Section Body */}
-        {supportsSettings && (
+        {supportsSettings && plugin && (
           <div
             className={
               effectiveTab === "settings" ? "flex shrink-0 flex-col" : "hidden"
@@ -805,6 +959,58 @@ export function ExternalPluginDetailPage({
               transition={{ duration: prefersReduced ? 0.05 : 0.14, ease: MOTION_EASE }}
               className="flex shrink-0 flex-col gap-5"
             >
+              {remoteRelease?.conflictBlocked && remoteRelease.conflictReason && (
+                <div
+                  className="flex items-start gap-2.5 rounded-xl border border-[var(--border-hairline)] px-4 py-3 text-[12.5px] text-[var(--danger)]"
+                  style={{ backgroundColor: "var(--danger-bg)" }}
+                >
+                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div className="space-y-0.5">
+                    <div className="font-semibold">
+                      {t("ID 冲突已拦截", "ID Conflict Blocked")}
+                    </div>
+                    <p className="leading-relaxed">{remoteRelease.conflictReason}</p>
+                  </div>
+                </div>
+              )}
+
+              {remoteRelease &&
+                (hasOfficialHighRisk || hasLowRisk) &&
+                (remoteRelease.riskFindings?.length ?? 0) > 0 && (
+                  <section
+                    className="rounded-xl border border-[var(--border-hairline)] px-4 py-3 text-[12.5px]"
+                    style={{ backgroundColor: "var(--warn-bg)" }}
+                  >
+                    <div className="flex items-center gap-2 font-semibold text-[var(--warn)]">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
+                      <span>
+                        {hasOfficialHighRisk
+                          ? t(
+                              "安全说明（已通过官方人工复核放行）：",
+                              "Security Notice (Manually Reviewed & Approved):",
+                            )
+                          : t(
+                              "自动筛查提醒（低危敏感行为）：",
+                              "Automated Scan Notices (Low-Risk Behaviors):",
+                            )}
+                      </span>
+                    </div>
+                    <ul className="mt-2 space-y-1 text-[12px] text-[var(--text-primary)]">
+                      {remoteRelease.riskFindings.map((rf, i) => {
+                        const loc = localizeSecurityFinding(rf, isEn);
+                        return (
+                          <li key={`${rf.code}-${i}`} className="leading-relaxed">
+                            · {loc.title}
+                            {rf.file ? ` (${rf.file})` : ""}
+                            {t("：", ": ")}
+                            {loc.detail}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                )}
+
               {remoteRelease && (remoteRelease.hasUpdate || remoteRelease.changelog.trim()) && (
                 <section className="agy-inset space-y-2.5 p-5">
                   <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">
@@ -824,29 +1030,91 @@ export function ExternalPluginDetailPage({
               )}
 
               {/* Spec Grid */}
-              <div className="agy-inset space-y-3 p-5">
-                <SpecRow label={t("插件 ID", "Plugin ID")} value={plugin.id} mono />
-                <SpecRow label={t("作者", "Author")} value={plugin.author?.trim() || t("未填写", "Unspecified")} />
-                <SpecRow label={t("当前版本", "Version")} value={formatVersionText(plugin.version)} mono />
-                <SpecRow label={t("运行类型", "Runtime Type")} value={plugin.type || "custom-cdp"} mono />
-                {plugin.installSource && (
-                  <SpecRow label={t("安装来源", "Source")} value={plugin.installSource} mono />
-                )}
-                {plugin.homepage?.trim() && (
+              {plugin ? (
+                <div className="agy-inset space-y-3 p-5">
+                  <SpecRow label={t("插件 ID", "Plugin ID")} value={plugin.id} mono />
+                  <SpecRow label={t("作者", "Author")} value={plugin.author?.trim() || t("未填写", "Unspecified")} />
+                  <SpecRow label={t("当前版本", "Version")} value={formatVersionText(plugin.version)} mono />
+                  <SpecRow label={t("运行类型", "Runtime Type")} value={plugin.type || "custom-cdp"} mono />
+                  {plugin.installSource && (
+                    <SpecRow label={t("安装来源", "Source")} value={plugin.installSource} mono />
+                  )}
+                  {displayHomepage && (
+                    <SpecRow
+                      label={t("项目主页", "Homepage")}
+                      value={displayHomepage}
+                      mono
+                      onClick={onOpenUrl ? () => onOpenUrl(displayHomepage) : undefined}
+                    />
+                  )}
                   <SpecRow
-                    label={t("项目主页", "Homepage")}
-                    value={plugin.homepage.trim()}
-                    mono
-                    onClick={onOpenUrl ? () => onOpenUrl(plugin.homepage!.trim()) : undefined}
+                    label={t("命令状态", "Executable")}
+                    value={plugin.executableExists !== false ? t("可执行", "Available") : t("未找到可执行文件", "Executable not found")}
                   />
-                )}
-                <SpecRow
-                  label={t("命令状态", "Executable")}
-                  value={plugin.executableExists !== false ? t("可执行", "Available") : t("未找到可执行文件", "Executable not found")}
-                />
-                <SpecRow label={t("健康监测", "Health Check")} value={healthText} />
-                <SpecRow label={t("启动命令", "Command")} value={fullCommand} mono selectAll />
-              </div>
+                  <SpecRow label={t("健康监测", "Health Check")} value={healthText} />
+                  <SpecRow label={t("启动命令", "Command")} value={fullCommand} mono selectAll />
+                </div>
+              ) : remoteRelease ? (
+                <div className="agy-inset space-y-3 p-5">
+                  <SpecRow label={t("插件 ID", "Plugin ID")} value={remoteRelease.id} mono />
+                  <SpecRow
+                    label={t("作者", "Author")}
+                    value={sanitizePlainText(remoteRelease.author) || t("未知", "Unknown")}
+                  />
+                  <SpecRow
+                    label={t("最新版本", "Latest Version")}
+                    value={formatVersionText(remoteRelease.version)}
+                    mono
+                  />
+                  <SpecRow
+                    label={t("运行类型", "Runtime Type")}
+                    value={remoteRelease.type || "custom-cdp"}
+                    mono
+                  />
+                  {marketTierLabel && (
+                    <SpecRow label={t("市场来源", "Market Source")} value={marketTierLabel} />
+                  )}
+                  {remoteRelease.size > 0 && (
+                    <SpecRow
+                      label={t("安装包大小", "Package Size")}
+                      value={formatBytes(remoteRelease.size)}
+                    />
+                  )}
+                  {remoteRelease.releaseTag && (
+                    <SpecRow
+                      label={t("发布标签", "Release Tag")}
+                      value={remoteRelease.releaseTag}
+                      mono
+                    />
+                  )}
+                  {publishedAtText && (
+                    <SpecRow label={t("发布时间", "Published")} value={publishedAtText} mono />
+                  )}
+                  {remoteRelease.upstreamRepo && (
+                    <SpecRow
+                      label={t("上游仓库", "Upstream Repo")}
+                      value={remoteRelease.upstreamRepo}
+                      mono
+                      onClick={
+                        onOpenUrl
+                          ? () => onOpenUrl(`https://github.com/${remoteRelease.upstreamRepo}`)
+                          : undefined
+                      }
+                    />
+                  )}
+                  {displayHomepage && (
+                    <SpecRow
+                      label={t("项目主页", "Homepage")}
+                      value={displayHomepage}
+                      mono
+                      onClick={onOpenUrl ? () => onOpenUrl(displayHomepage) : undefined}
+                    />
+                  )}
+                  {remoteRelease.sha256 && (
+                    <SpecRow label="SHA-256" value={remoteRelease.sha256} mono selectAll />
+                  )}
+                </div>
+              ) : null}
             </motion.div>
           )}
         </AnimatePresence>

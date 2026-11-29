@@ -1801,7 +1801,7 @@ mod tests {
         let zip_clone = zip_bytes.clone();
 
         let server_handle = std::thread::spawn(move || {
-            for _ in 0..4 {
+            for _ in 0..5 {
                 let Ok((mut stream, _)) = listener.accept() else {
                     break;
                 };
@@ -1814,7 +1814,7 @@ mod tests {
                     .and_then(|l| l.split_whitespace().nth(1))
                     .unwrap_or("/");
 
-                if path == "/catalog.json" {
+                if path == "/catalog.json" || path == "/third-party-catalog.json" {
                     let body = b"Not Found";
                     let resp = format!(
                         "HTTP/1.1 404 Not Found\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -1850,7 +1850,7 @@ mod tests {
         cfg.marketplace = Some(MarketplaceConfig {
             repository: Some("haoan33/AGY-Dock".to_string()),
             catalog_url: Some(format!("http://{addr}/catalog.json")),
-            third_party_catalog_url: None,
+            third_party_catalog_url: Some(format!("http://{addr}/third-party-catalog.json")),
             custom_repos: Vec::new(),
             auto_check_on_startup: Some(true),
             seen_plugin_ids: Vec::new(),
