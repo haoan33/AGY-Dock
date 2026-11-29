@@ -132,3 +132,10 @@ npm run build
 cargo test --manifest-path src-tauri/Cargo.toml
 node --test AGY-Launcher/tests/process-manager.test.mjs
 ```
+
+---
+
+## License
+
+- **Core Application**: **AGY Dock** is licensed under the **GNU General Public License v3.0 (GPLv3)** (`GPL-3.0-or-later`). See [`LICENSE`](LICENSE) for the full text.
+- **External & Third-Party Plugin Independence**: External plugins built against [`PLUGIN_INTEGRATION.md`](PLUGIN_INTEGRATION.md) (including plugins listed in the Official or Third-Party Marketplace, companion processes, and standalone plugin packages) run as separate, independent works and communicate only through external process boundaries/APIs. Plugin authors are free to choose any open-source or proprietary license for their plugins **without being bound by the core application's GPLv3 license**.

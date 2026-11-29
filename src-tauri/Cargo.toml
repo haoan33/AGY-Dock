@@ -3,6 +3,7 @@ name = "agy-dock"
 version = "2.10.2"
 description = "AGY Dock — Antigravity desktop control center, process supervisor, and sandboxed plugin hub"
 authors = ["HaoAn"]
+license = "GPL-3.0-or-later"
 edition = "2021"
 
 [lib]

@@ -491,3 +491,12 @@ Both `plugins-catalog.json` and `third-party-catalog.json` use the following for
 | `plugins[].upstreamRepo` | `string` | Upstream `owner/repo` used for ID prefix validation & auto-sync. |
 | `plugins[].riskLevel` | `string` | Automated scanner verdict (`"none"`, `"low"`, `"high"`). |
 | `plugins[].riskFindings` | `object[]` | Structured `{ severity, code, title, detail, file, targets }` findings. |
+
+---
+
+### 3.6 Plugin Licensing Independence
+
+While **AGY Dock** itself is licensed under **GPLv3** ([`LICENSE`](LICENSE)), external plugins that integrate with AGY Dock via `agy-plugin.json`, CDP, or the Safe Process Bridge (`AGY_BRIDGE_URL`) run as separate processes and are considered independent works.
+
+- **Your Plugin, Your License**: Third-party and external plugin authors are completely free to publish their plugins under any license they prefer (such as MIT, Apache-2.0, GPL, or a proprietary/commercial license).
+- **No Viral Copyleft on Plugins**: Submitting a plugin to the AGY Dock Marketplace does **not** require you to open-source or relicense your plugin under GPLv3.

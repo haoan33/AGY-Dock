@@ -132,3 +132,10 @@ npm run build
 cargo test --manifest-path src-tauri/Cargo.toml
 node --test AGY-Launcher/tests/process-manager.test.mjs
 ```
+
+---
+
+## 开源协议
+
+- **主程序协议**：**AGY Dock** 主程序本体基于 **GNU General Public License v3.0（GPLv3）** 开源，完整条款请参阅 [`LICENSE`](LICENSE)。
+- **外部与第三方插件独立性说明**：所有遵循 [`PLUGIN_INTEGRATION.md`](PLUGIN_INTEGRATION.md) 规范开发的外部插件（包括官方/第三方插件市场收录的插件、伴随进程及独立插件包），均作为独立进程或独立模块与主程序协作，属于独立作品。插件作者可自由选择自己的开源或闭源许可协议，**不受主程序 GPLv3 协议的连带开源限制**。

@@ -38,3 +38,11 @@ If you want to distribute an external plugin through **AGY Dock**, start by read
    node --test AGY-Launcher/tests/process-manager.test.mjs
    ```
 4. Document user-facing changes in [`CHANGELOG.md`](CHANGELOG.md).
+
+---
+
+## License & Contributor Agreement
+
+- **Core Repository License**: AGY Dock is licensed under **GNU GPLv3 (`GPL-3.0-or-later`)** (see [`LICENSE`](LICENSE)).
+- **Marketplace Plugins**: Plugins submitted to the Third-Party or Official Marketplace remain independent works and retain whatever license their respective authors choose.
+- **Contributor License Grant**: By submitting a Pull Request or code contribution to the AGY Dock core repository (excluding independent third-party plugin catalog metadata or external plugin repositories), you confirm that you have the right to submit the code and grant the project maintainer (`HaoAn`) a perpetual, worldwide, non-exclusive, royalty-free license to use, modify, distribute, and relicense your contribution under GPLv3 or any future commercial or alternative license for AGY Dock.
