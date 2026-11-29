@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-11-29T07:19:15Z",
+  "updatedAt": "2026-11-29T07:43:10Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -143,17 +143,17 @@
     {
       "id": "aembers.gemineko-hive",
       "name": "Gemineko Hive · 基米窝",
-      "version": "0.9.3",
+      "version": "0.9.4",
       "author": "AEmbers (AGY Dock 适配: HaoAn)",
       "description": "Google Antigravity 主题引擎与社区主题商店：7 套光学主题、25 态伴生猫娘、12 个控件彩蛋、5 角色语音、17 项成就皮肤、表情包贴纸与口令换肤。",
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/gemineko-hive-v0.9.3/aembers.gemineko-hive-v0.9.3.zip",
+      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/gemineko-hive-v0.9.4/aembers.gemineko-hive-v0.9.4.zip",
       "homepage": "https://github.com/AEmbers/gemineko-hive",
-      "changelog": "- 修复在 AGY Dock 后台托管启动后，自动缩放缓存高清小猫图像时反复弹出两个命令黑框的问题（补充静默隐藏窗口参数，并在缺少 Python/Pillow 环境时自动熔断回退）。\n- 为原生补丁预检子进程补充后台静默参数，避免任何场景下闪出控制台窗口。",
-      "sha256": "5b011802e246269874174091058886d246c22f96b910312071d85d809aa5b6f7",
-      "size": 61814280,
-      "publishedAt": "2026-11-29T07:19:15Z",
-      "releaseTag": "gemineko-hive-v0.9.3",
+      "changelog": "- 修复在调色板菜单内点击「总开关」关闭主题后，弹窗基础样式被一并卸载导致调色板无法再次点开的问题，并在按钮上明确展示「开 / 关」状态，关闭后依然可随时点开调色板重新开启。\n- 适配 AGY Dock 托管模式，移除调色板顶部跳转到原版扩展侧边栏的快捷按钮，并屏蔽内部向原生扩展侧边栏的自动跳转逻辑。\n- （含 `v0.9.3` 修复）后台缩放高清小猫图像时完全静默运行，不再弹出命令行黑框。",
+      "sha256": "1b348431214abe9e150e2a37a362bb50988c1f50082a9be0d77c170dd1c26f41",
+      "size": 61814893,
+      "publishedAt": "2026-11-29T07:43:10Z",
+      "releaseTag": "gemineko-hive-v0.9.4",
       "upstreamRepo": "AEmbers/gemineko-hive",
       "riskLevel": "none",
       "riskFindings": []
