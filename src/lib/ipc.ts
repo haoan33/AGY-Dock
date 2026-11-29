@@ -30,6 +30,7 @@ import {
   type PluginSettingsPageData,
   type ProjectRulesOverview,
   type ProxyConfig,
+  type RemoteInstallProgress,
   type RemoteMarketplaceResult,
   type RuleFileContent,
   type RuleFileInfo,
@@ -140,6 +141,9 @@ export const ipc = {
       upstreamRepo: options?.upstreamRepo || null,
       allowLowRisk: options?.allowLowRisk ?? true,
     }),
+
+  cancelRemotePluginInstall: (pluginId: string) =>
+    callCommand<boolean>(TAURI_COMMANDS.CANCEL_REMOTE_PLUGIN_INSTALL, { pluginId }),
 
   markMarketplaceSeen: (pluginIds: string[]) =>
     callCommand<void>(TAURI_COMMANDS.MARK_MARKETPLACE_SEEN, { pluginIds }),
@@ -370,6 +374,13 @@ export const events = {
   onMarketplaceUpdated: (cb: (payload: RemoteMarketplaceResult) => void): Promise<UnlistenFn> =>
     isTauriRuntime()
       ? listen<RemoteMarketplaceResult>(TAURI_EVENTS.MARKETPLACE_UPDATED, (e) => cb(e.payload))
+      : Promise.resolve(() => {}),
+
+  onMarketplaceInstallProgress: (
+    cb: (payload: RemoteInstallProgress) => void,
+  ): Promise<UnlistenFn> =>
+    isTauriRuntime()
+      ? listen<RemoteInstallProgress>(TAURI_EVENTS.MARKETPLACE_INSTALL_PROGRESS, (e) => cb(e.payload))
       : Promise.resolve(() => {}),
 
   onLogUpdated: (cb: (payload: { id?: string }) => void): Promise<UnlistenFn> =>

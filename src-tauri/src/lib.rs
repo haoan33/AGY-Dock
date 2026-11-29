@@ -249,6 +249,7 @@ pub fn run() {
                 automatic_checks_started: AtomicBool::new(false),
                 update_check_lock: Mutex::new(()),
                 marketplace_cache: Mutex::new(None),
+                remote_install_cancels: Mutex::new(std::collections::HashMap::new()),
             });
 
             if let Some(win) = app.get_webview_window("main") {
@@ -338,6 +339,7 @@ pub fn run() {
             commands::is_antigravity_running_for_storage,
             commands::fetch_remote_marketplace,
             commands::install_remote_plugin,
+            commands::cancel_remote_plugin_install,
             commands::mark_marketplace_seen,
             commands::add_custom_marketplace_repo,
             commands::remove_custom_marketplace_repo,

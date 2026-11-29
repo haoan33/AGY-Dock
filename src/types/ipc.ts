@@ -380,6 +380,16 @@ export interface RemoteMarketplaceResult {
   checkedAt: string;
 }
 
+export type RemoteInstallPhase = "connecting" | "downloading" | "installing" | "done";
+
+export interface RemoteInstallProgress {
+  pluginId: string;
+  phase: RemoteInstallPhase | string;
+  downloadedBytes: number;
+  totalBytes: number;
+  percent: number;
+}
+
 export interface ThirdPartyPreflightResult {
   repo: string;
   owner: string;
@@ -756,6 +766,7 @@ export const TAURI_COMMANDS = {
   SCAN_LOCAL_PLUGIN_PACKAGE: "scan_local_plugin_package",
   FETCH_REMOTE_MARKETPLACE: "fetch_remote_marketplace",
   INSTALL_REMOTE_PLUGIN: "install_remote_plugin",
+  CANCEL_REMOTE_PLUGIN_INSTALL: "cancel_remote_plugin_install",
   MARK_MARKETPLACE_SEEN: "mark_marketplace_seen",
   ADD_CUSTOM_MARKETPLACE_REPO: "add_custom_marketplace_repo",
   REMOVE_CUSTOM_MARKETPLACE_REPO: "remove_custom_marketplace_repo",
@@ -819,6 +830,7 @@ export const TAURI_EVENTS = {
   TOKEN_USAGE_UPDATED: "token-usage:updated",
   UPDATE_AVAILABLE: "update:available",
   MARKETPLACE_UPDATED: "marketplace:updated",
+  MARKETPLACE_INSTALL_PROGRESS: "marketplace:install-progress",
   LOG_UPDATED: "log:updated",
   TOAST_MESSAGE: "toast:message",
   STORAGE_SCAN_PROGRESS: "storage:scan-progress",

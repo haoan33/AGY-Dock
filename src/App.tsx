@@ -3,6 +3,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { FloatingUpdateBanner, ToastStack, type ToastItem } from "./components/FloatingOverlays";
+import { type InstallProgressState } from "./components/InstallProgressButton";
 import { MOTION_EASE } from "./components/MotionPrimitives";
 import { PluginEditorModal, type PluginEditorInitial } from "./components/PluginEditorModal";
 import { SecurityScanModal } from "./components/SecurityScanModal";
@@ -134,6 +135,9 @@ export default function App() {
   const [remoteMarketplace, setRemoteMarketplace] = useState<RemoteMarketplaceResult | null>(null);
   const [loadingMarketplace, setLoadingMarketplace] = useState(isTauriRuntime);
   const [installingRemoteId, setInstallingRemoteId] = useState<string | null>(null);
+  const [installProgressById, setInstallProgressById] = useState<
+    Record<string, InstallProgressState>
+  >({});
   const [scanModalState, setScanModalState] = useState<{
     open: boolean;
     pluginLabel: string;
@@ -165,6 +169,9 @@ export default function App() {
   const [tauriDragActive, setTauriDragActive] = useState(false);
 
   const toastTimersRef = useRef<Map<string, number>>(new Map());
+  const installDoneTimersRef = useRef<Map<string, number>>(new Map());
+  const cancelledRemoteIdsRef = useRef<Set<string>>(new Set());
+  const updateAllCancelledRef = useRef(false);
   const dismissedVersionRef = useRef<string | null>(null);
   const remoteInstallInFlightRef = useRef(false);
   const themeInitializedRef = useRef(false);
@@ -250,14 +257,60 @@ export default function App() {
     (message: string, tone: "info" | "ok" | "warn" | "error" = "info") => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
+      const durationMs = tone === "error" || tone === "warn" ? 5500 : 2800;
       const timer = window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
         toastTimersRef.current.delete(id);
-      }, 2800);
+      }, durationMs);
       toastTimersRef.current.set(id, timer);
     },
     [],
   );
+
+  const clearInstallProgress = useCallback((pluginId: string) => {
+    const key = pluginId.toLowerCase();
+    const timer = installDoneTimersRef.current.get(key);
+    if (timer) {
+      window.clearTimeout(timer);
+      installDoneTimersRef.current.delete(key);
+    }
+    setInstallProgressById((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
+
+  const finishInstallWithCheckmark = useCallback((pluginId: string) => {
+    const key = pluginId.toLowerCase();
+    const prevTimer = installDoneTimersRef.current.get(key);
+    if (prevTimer) {
+      window.clearTimeout(prevTimer);
+      installDoneTimersRef.current.delete(key);
+    }
+    setInstallProgressById((prev) => ({
+      ...prev,
+      [key]: { phase: "downloading", percent: 100 },
+    }));
+    const toCheckTimer = window.setTimeout(() => {
+      setInstallProgressById((prev) => ({
+        ...prev,
+        [key]: { phase: "done", percent: 100 },
+      }));
+      const resetTimer = window.setTimeout(() => {
+        installDoneTimersRef.current.delete(key);
+        setInstallProgressById((prev) => {
+          if (!(key in prev)) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+      }, 1500);
+      installDoneTimersRef.current.set(key, resetTimer);
+    }, 260);
+    installDoneTimersRef.current.set(key, toCheckTimer);
+  }, []);
 
   const dismissToast = useCallback((id: string) => {
     const timer = toastTimersRef.current.get(id);
@@ -466,6 +519,29 @@ export default function App() {
       .then(register)
       .catch(() => {});
 
+    events
+      .onMarketplaceInstallProgress((prog) => {
+        if (!prog?.pluginId) return;
+        const key = prog.pluginId.toLowerCase();
+        if (cancelledRemoteIdsRef.current.has(key)) return;
+        const phase =
+          prog.phase === "connecting" ||
+          prog.phase === "downloading" ||
+          prog.phase === "installing" ||
+          prog.phase === "done"
+            ? prog.phase
+            : "downloading";
+        setInstallProgressById((prev) => ({
+          ...prev,
+          [key]: {
+            phase,
+            percent: Number.isFinite(prog.percent) ? prog.percent : 0,
+          },
+        }));
+      })
+      .then(register)
+      .catch(() => {});
+
     // Fallback refresh interval in case background loop is paused/delayed
     const poll = window.setInterval(() => {
       refreshAll(false);
@@ -474,6 +550,10 @@ export default function App() {
     return () => {
       disposed = true;
       window.clearInterval(poll);
+      for (const timer of installDoneTimersRef.current.values()) {
+        window.clearTimeout(timer);
+      }
+      installDoneTimersRef.current.clear();
       for (const fn of unlisteners) fn();
     };
   }, [pushToast, refreshAll]);
@@ -873,11 +953,76 @@ export default function App() {
     [performLocalPackageInstall, pushToast, t],
   );
 
+  const applyInstalledRemoteOptimistically = useCallback(
+    (pluginId: string, installedVersion?: string | null) => {
+      const targetId = pluginId.toLowerCase();
+      setRemoteMarketplace((prev) => {
+        if (!prev) return prev;
+        let changed = false;
+        const plugins = prev.plugins.map((item) => {
+          if (item.id.toLowerCase() !== targetId || item.conflictBlocked) return item;
+          changed = true;
+          return {
+            ...item,
+            installed: true,
+            installedVersion: installedVersion?.trim() || item.version || item.installedVersion,
+            hasUpdate: false,
+            isNew: false,
+            status: "installed" as const,
+          };
+        });
+        if (!changed) return prev;
+        return {
+          ...prev,
+          plugins,
+          updateCount: plugins.filter((p) => p.hasUpdate).length,
+          newPluginCount: plugins.filter((p) => p.isNew).length,
+          uninstalledCount: plugins.filter((p) => !p.installed && !p.conflictBlocked).length,
+        };
+      });
+    },
+    [],
+  );
+
+  const handleCancelRemotePlugin = useCallback(
+    async (pkg: Pick<RemotePluginInfo, "id" | "name">) => {
+      if (!pkg?.id) return;
+      const key = pkg.id.toLowerCase();
+      cancelledRemoteIdsRef.current.add(key);
+      if (updatingAllRemote) {
+        updateAllCancelledRef.current = true;
+      }
+      clearInstallProgress(pkg.id);
+      const label = pkg.name || pkg.id;
+      try {
+        await ipc.cancelRemotePluginInstall(pkg.id);
+      } catch {
+        // non-fatal: local state is already reset and cleanup runs on task unwind
+      }
+      pushToast(
+        t(`已取消下载 ${label} 并清理临时文件`, `Cancelled download for ${label} and cleaned temporary files`),
+        "info",
+      );
+    },
+    [clearInstallProgress, pushToast, t, updatingAllRemote],
+  );
+
   const performRemotePluginInstall = useCallback(
     async (pkg: RemotePluginInfo, allowLowRisk: boolean) => {
       if (!pkg?.id || !pkg?.downloadUrl || remoteInstallInFlightRef.current) return;
       remoteInstallInFlightRef.current = true;
       setInstallingRemoteId(pkg.id);
+      const progressKey = pkg.id.toLowerCase();
+      cancelledRemoteIdsRef.current.delete(progressKey);
+      const prevTimer = installDoneTimersRef.current.get(progressKey);
+      if (prevTimer) {
+        window.clearTimeout(prevTimer);
+        installDoneTimersRef.current.delete(progressKey);
+      }
+      setInstallProgressById((prev) => ({
+        ...prev,
+        [progressKey]: { phase: "connecting", percent: 0 },
+      }));
       const label = pkg.name || pkg.id;
       const installSource =
         pkg.tier === "custom"
@@ -897,7 +1042,14 @@ export default function App() {
             allowLowRisk,
           },
         );
+        if (cancelledRemoteIdsRef.current.has(progressKey)) {
+          clearInstallProgress(pkg.id);
+          return;
+        }
         const plugin = res.plugin;
+        applyInstalledRemoteOptimistically(pkg.id, plugin?.version || pkg.version);
+        finishInstallWithCheckmark(pkg.id);
+
         let activated = false;
         let attachErr = "";
 
@@ -930,13 +1082,26 @@ export default function App() {
         }
         await Promise.all([refreshAll(false), refreshRemoteMarketplace(false)]);
       } catch (err) {
-        pushToast(t(`远程安装失败：${formatErrorMessage(err)}`, `Remote install failed: ${formatErrorMessage(err)}`), "error");
+        clearInstallProgress(pkg.id);
+        const errMsg = formatErrorMessage(err);
+        if (!errMsg.includes("INSTALL_CANCELLED") && !cancelledRemoteIdsRef.current.has(progressKey)) {
+          pushToast(t(`远程安装失败：${errMsg}`, `Remote install failed: ${errMsg}`), "error");
+        }
       } finally {
         remoteInstallInFlightRef.current = false;
         setInstallingRemoteId(null);
       }
     },
-    [pushToast, refreshAll, refreshRemoteMarketplace, shouldAutoActivateInstalledPlugin, t],
+    [
+      applyInstalledRemoteOptimistically,
+      clearInstallProgress,
+      finishInstallWithCheckmark,
+      pushToast,
+      refreshAll,
+      refreshRemoteMarketplace,
+      shouldAutoActivateInstalledPlugin,
+      t,
+    ],
   );
 
   const handleInstallRemotePlugin = useCallback(
@@ -1006,6 +1171,7 @@ export default function App() {
     );
     if (updates.length === 0 || remoteInstallInFlightRef.current) return;
     remoteInstallInFlightRef.current = true;
+    updateAllCancelledRef.current = false;
     setUpdatingAllRemote(true);
     pushToast(
       t(`正在一键更新 ${updates.length} 个插件...`, `Updating ${updates.length} plugin(s)...`),
@@ -1014,8 +1180,19 @@ export default function App() {
 
     let okCount = 0;
     let failCount = 0;
+    let wasCancelled = false;
     for (const pkg of updates) {
+      if (updateAllCancelledRef.current) {
+        wasCancelled = true;
+        break;
+      }
       setInstallingRemoteId(pkg.id);
+      const progressKey = pkg.id.toLowerCase();
+      cancelledRemoteIdsRef.current.delete(progressKey);
+      setInstallProgressById((prev) => ({
+        ...prev,
+        [progressKey]: { phase: "connecting", percent: 0 },
+      }));
       const installSource =
         pkg.tier === "custom"
           ? `custom-repo:${pkg.sourceRepo.toLowerCase()}`
@@ -1033,20 +1210,37 @@ export default function App() {
             allowLowRisk: true,
           },
         );
+        if (cancelledRemoteIdsRef.current.has(progressKey) || updateAllCancelledRef.current) {
+          clearInstallProgress(pkg.id);
+          wasCancelled = true;
+          break;
+        }
         const plugin = res.plugin;
+        applyInstalledRemoteOptimistically(pkg.id, plugin?.version || pkg.version);
+        finishInstallWithCheckmark(pkg.id);
         if (shouldAutoActivateInstalledPlugin(plugin)) {
           await ipc.startPlugin(plugin.id, "attach").catch(() => {});
         }
         okCount += 1;
-      } catch {
+      } catch (err) {
+        clearInstallProgress(pkg.id);
+        const errMsg = formatErrorMessage(err);
+        if (errMsg.includes("INSTALL_CANCELLED") || cancelledRemoteIdsRef.current.has(progressKey)) {
+          wasCancelled = true;
+          break;
+        }
         failCount += 1;
       }
     }
     setInstallingRemoteId(null);
     setUpdatingAllRemote(false);
     remoteInstallInFlightRef.current = false;
+    updateAllCancelledRef.current = false;
 
     await Promise.all([refreshAll(false), refreshRemoteMarketplace(false)]);
+    if (wasCancelled) {
+      return;
+    }
     if (failCount === 0) {
       pushToast(t(`已全部更新 ${okCount} 个插件`, `Updated all ${okCount} plugin(s)`), "ok");
     } else {
@@ -1058,7 +1252,17 @@ export default function App() {
         "warn",
       );
     }
-  }, [pushToast, refreshAll, refreshRemoteMarketplace, remoteMarketplace, shouldAutoActivateInstalledPlugin, t]);
+  }, [
+    applyInstalledRemoteOptimistically,
+    clearInstallProgress,
+    finishInstallWithCheckmark,
+    pushToast,
+    refreshAll,
+    refreshRemoteMarketplace,
+    remoteMarketplace,
+    shouldAutoActivateInstalledPlugin,
+    t,
+  ]);
 
   const handleAddCustomRepo = useCallback(
     async (repoInput: string, label?: string) => {
@@ -1323,11 +1527,13 @@ export default function App() {
                 remoteMarketplace={remoteMarketplace}
                 loadingRemote={loadingMarketplace}
                 installingRemoteId={installingRemoteId}
+                installProgressById={installProgressById}
                 updatingAllRemote={updatingAllRemote}
                 isDark={resolvedDark}
                 tier={marketTier}
                 onChangeTier={setMarketTier}
                 onInstallRemote={handleInstallRemotePlugin}
+                onCancelRemote={handleCancelRemotePlugin}
                 onUpdateAllRemote={handleUpdateAllRemotePlugins}
                 onRefreshRemote={() => refreshRemoteMarketplace(true)}
                 onOpenExternalUrl={(url) => handleOpenUpdateUrl(url)}
@@ -1398,6 +1604,11 @@ export default function App() {
                     installingRemoteId ===
                       (selectedExternalPlugin?.id ?? selectedExternalRemoteRelease?.id ?? "")
                   }
+                  installProgress={
+                    installProgressById[
+                      (selectedExternalPlugin?.id ?? selectedExternalRemoteRelease?.id ?? "").toLowerCase()
+                    ] ?? null
+                  }
                   isDark={resolvedDark}
                   busy={
                     selectedExternalPlugin
@@ -1421,6 +1632,7 @@ export default function App() {
                     selectTab("logs");
                   }}
                   onUpdateRemote={handleInstallRemotePlugin}
+                  onCancelRemote={handleCancelRemotePlugin}
                   onOpenUrl={(url) => handleOpenUpdateUrl(url)}
                   onToast={pushToast}
                 />

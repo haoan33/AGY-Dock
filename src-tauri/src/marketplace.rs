@@ -1,13 +1,14 @@
 use crate::config::{is_valid_plugin_id, load_config, save_config};
 use crate::models::{
     AppConfig, CustomMarketplaceRepo, InstallPackageResult, MarketplaceConfig, PluginConfigEntry,
-    RemoteMarketplaceResult, RemotePluginInfo, SecurityFinding, ThirdPartyPreflightResult,
-    APP_VERSION, DEFAULT_MARKETPLACE_REPO,
+    RemoteInstallProgress, RemoteMarketplaceResult, RemotePluginInfo, SecurityFinding,
+    ThirdPartyPreflightResult, APP_VERSION, DEFAULT_MARKETPLACE_REPO,
 };
 use crate::paths::ManagerPaths;
 use crate::plugins::{
-    discover_local_plugins, install_plugin_package_bytes_with_policy, read_manifest_from_zip,
-    read_plugin_dir_manifest, resolve_plugin_version, SUPPORTED_PACKAGE_EXTS,
+    discover_local_plugins, install_plugin_package_bytes_with_policy_and_cancel,
+    read_manifest_from_zip, read_plugin_dir_manifest, resolve_plugin_version,
+    SUPPORTED_PACKAGE_EXTS,
 };
 use crate::security_scan;
 use chrono::Local;
@@ -18,9 +19,58 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::OnceLock;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+use tokio::sync::Notify;
 use url::Url;
+
+pub const INSTALL_CANCELLED_ERR: &str = "INSTALL_CANCELLED";
+
+#[derive(Default)]
+pub struct DownloadCancelToken {
+    cancelled: AtomicBool,
+    notify: Notify,
+}
+
+impl DownloadCancelToken {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+        self.notify.notify_waiters();
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+    }
+
+    pub async fn cancelled(&self) {
+        if self.is_cancelled() {
+            return;
+        }
+        let notified = self.notify.notified();
+        if self.is_cancelled() {
+            return;
+        }
+        notified.await;
+    }
+}
+
+pub fn cleanup_plugin_staging_dirs(paths: &ManagerPaths, plugin_id: &str) {
+    let prefix = format!(".staging-{}-", plugin_id.trim());
+    let Ok(entries) = std::fs::read_dir(&paths.plugins_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(&prefix) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
 
 const MAX_CATALOG_BYTES: usize = 1_048_576; // 1 MB
 const MAX_RELEASES_BYTES: usize = 2_097_152; // 2 MB
@@ -270,6 +320,33 @@ pub fn build_http_client(cfg: &AppConfig, timeout_secs: u64) -> Result<Client, S
     builder
         .build()
         .map_err(|e| format!("创建网络客户端失败: {e}"))
+}
+
+fn build_download_http_client(cfg: &AppConfig) -> Result<Client, String> {
+    let mut builder = Client::builder()
+        .connect_timeout(Duration::from_secs(20))
+        .read_timeout(Duration::from_secs(45))
+        .user_agent(format!("AGY-Dock/{APP_VERSION}"));
+
+    if cfg.proxy.enabled {
+        let candidates = [
+            cfg.proxy.https_proxy.trim(),
+            cfg.proxy.http_proxy.trim(),
+            cfg.proxy.all_proxy.trim(),
+        ];
+        for cand in candidates {
+            if !cand.is_empty() {
+                if let Ok(proxy) = reqwest::Proxy::all(cand) {
+                    builder = builder.proxy(proxy);
+                    break;
+                }
+            }
+        }
+    }
+
+    builder
+        .build()
+        .map_err(|e| format!("创建下载网络客户端失败: {e}"))
 }
 
 pub fn parse_semver_relaxed(raw: &str) -> Option<Version> {
@@ -1071,6 +1148,62 @@ pub async fn install_remote_plugin_with_policy(
     allow_low_risk: bool,
     allow_official_high_risk: bool,
 ) -> Result<InstallPackageResult, String> {
+    install_remote_plugin_with_policy_and_progress(
+        paths,
+        plugin_id,
+        download_url,
+        sha256,
+        install_source,
+        upstream_repo,
+        allow_low_risk,
+        allow_official_high_risk,
+        None,
+        None,
+    )
+    .await
+}
+
+pub async fn install_remote_plugin_with_policy_and_progress(
+    paths: &ManagerPaths,
+    plugin_id: String,
+    download_url: String,
+    sha256: Option<String>,
+    install_source: Option<String>,
+    upstream_repo: Option<String>,
+    allow_low_risk: bool,
+    allow_official_high_risk: bool,
+    expected_size: Option<u64>,
+    on_progress: Option<Arc<dyn Fn(RemoteInstallProgress) + Send + Sync>>,
+) -> Result<InstallPackageResult, String> {
+    install_remote_plugin_with_policy_progress_and_cancel(
+        paths,
+        plugin_id,
+        download_url,
+        sha256,
+        install_source,
+        upstream_repo,
+        allow_low_risk,
+        allow_official_high_risk,
+        expected_size,
+        on_progress,
+        None,
+    )
+    .await
+}
+
+pub async fn install_remote_plugin_with_policy_progress_and_cancel(
+    paths: &ManagerPaths,
+    plugin_id: String,
+    download_url: String,
+    sha256: Option<String>,
+    install_source: Option<String>,
+    upstream_repo: Option<String>,
+    allow_low_risk: bool,
+    allow_official_high_risk: bool,
+    expected_size: Option<u64>,
+    on_progress: Option<Arc<dyn Fn(RemoteInstallProgress) + Send + Sync>>,
+    cancel_token: Option<Arc<DownloadCancelToken>>,
+) -> Result<InstallPackageResult, String> {
     let clean_id = plugin_id.trim().to_string();
     if !is_valid_plugin_id(&clean_id) {
         return Err("无效的插件 ID".to_string());
@@ -1101,13 +1234,56 @@ pub async fn install_remote_plugin_with_policy(
         }
     }
 
-    let client = build_http_client(&cfg, 120)?;
+    let is_cancelled = || {
+        cancel_token
+            .as_ref()
+            .is_some_and(|token| token.is_cancelled())
+    };
+    let cancel_and_cleanup = || -> String {
+        cleanup_plugin_staging_dirs(paths, &clean_id);
+        INSTALL_CANCELLED_ERR.to_string()
+    };
 
-    let mut resp = client
-        .get(parsed_url.clone())
-        .send()
-        .await
-        .map_err(|e| format!("下载远程插件失败: {e}"))?;
+    if is_cancelled() {
+        return Err(cancel_and_cleanup());
+    }
+
+    let emit = |phase: &str, downloaded: u64, total: u64, percent: f64| {
+        if is_cancelled() {
+            return;
+        }
+        if let Some(cb) = on_progress.as_ref() {
+            cb(RemoteInstallProgress {
+                plugin_id: clean_id.clone(),
+                phase: phase.to_string(),
+                downloaded_bytes: downloaded,
+                total_bytes: total,
+                percent: percent.clamp(0.0, 100.0),
+            });
+        }
+    };
+
+    let fallback_total = expected_size.unwrap_or(0);
+    emit("connecting", 0, fallback_total, 0.0);
+
+    let client = build_download_http_client(&cfg)?;
+
+    let mut resp = if let Some(token) = cancel_token.as_ref() {
+        tokio::select! {
+            biased;
+            _ = token.cancelled() => return Err(cancel_and_cleanup()),
+            res = client.get(parsed_url.clone()).send() => {
+                res.map_err(|e| format!("下载远程插件失败: {e}"))?
+            }
+        }
+    } else {
+        client
+            .get(parsed_url.clone())
+            .send()
+            .await
+            .map_err(|e| format!("下载远程插件失败: {e}"))?
+    };
+
     if !resp.status().is_success() {
         return Err(format!("下载插件包返回 HTTP {}", resp.status().as_u16()));
     }
@@ -1117,17 +1293,68 @@ pub async fn install_remote_plugin_with_policy(
         }
     }
 
-    let mut buf: Vec<u8> = Vec::new();
-    while let Some(chunk) = resp
-        .chunk()
-        .await
-        .map_err(|e| format!("读取下载数据失败: {e}"))?
-    {
+    let total_bytes = resp
+        .content_length()
+        .filter(|&cl| cl > 0)
+        .unwrap_or(fallback_total);
+    emit("downloading", 0, total_bytes, 0.0);
+
+    let mut buf: Vec<u8> = if total_bytes > 0 && (total_bytes as usize) <= MAX_DOWNLOAD_BYTES {
+        Vec::with_capacity(total_bytes as usize)
+    } else {
+        Vec::new()
+    };
+    let mut last_emit_at = Instant::now();
+    let mut last_emit_pct: f64 = -1.0;
+
+    loop {
+        let next_chunk = if let Some(token) = cancel_token.as_ref() {
+            tokio::select! {
+                biased;
+                _ = token.cancelled() => {
+                    drop(buf);
+                    return Err(cancel_and_cleanup());
+                }
+                chunk = resp.chunk() => {
+                    chunk.map_err(|e| format!("读取下载数据失败: {e}"))?
+                }
+            }
+        } else {
+            resp.chunk()
+                .await
+                .map_err(|e| format!("读取下载数据失败: {e}"))?
+        };
+
+        let Some(chunk) = next_chunk else {
+            break;
+        };
+
         if buf.len().saturating_add(chunk.len()) > MAX_DOWNLOAD_BYTES {
             return Err("远程插件包体积超过 100 MB 限制".to_string());
         }
         buf.extend_from_slice(&chunk);
+        let downloaded = buf.len() as u64;
+        let pct = if total_bytes > 0 {
+            ((downloaded as f64 / total_bytes as f64) * 100.0).min(99.0)
+        } else {
+            0.0
+        };
+        let elapsed_ms = last_emit_at.elapsed().as_millis();
+        if elapsed_ms >= 40 || (pct - last_emit_pct).abs() >= 1.0 {
+            emit("downloading", downloaded, total_bytes, pct);
+            last_emit_at = Instant::now();
+            last_emit_pct = pct;
+        }
     }
+
+    if is_cancelled() {
+        drop(buf);
+        return Err(cancel_and_cleanup());
+    }
+
+    let final_bytes = buf.len() as u64;
+    let final_total = if total_bytes > 0 { total_bytes } else { final_bytes };
+    emit("installing", final_bytes, final_total, 100.0);
 
     if let Some(expected_raw) = sha256.as_deref() {
         let expected = expected_raw
@@ -1146,12 +1373,30 @@ pub async fn install_remote_plugin_with_policy(
         }
     }
 
+    if is_cancelled() {
+        drop(buf);
+        return Err(cancel_and_cleanup());
+    }
+
     let p_clone = paths.clone();
     let source_url = parsed_url.to_string();
     let official_reviewed =
         allow_official_high_risk && target_source == "official";
+    let cancel_for_blocking = cancel_token.clone();
+    let clean_id_for_cleanup = clean_id.clone();
     let install_res = tokio::task::spawn_blocking(move || {
-        install_plugin_package_bytes_with_policy(
+        if cancel_for_blocking
+            .as_ref()
+            .is_some_and(|t| t.is_cancelled())
+        {
+            cleanup_plugin_staging_dirs(&p_clone, &clean_id_for_cleanup);
+            return Err(INSTALL_CANCELLED_ERR.to_string());
+        }
+        let check_cancel = cancel_for_blocking.as_ref().map(|t| {
+            let t = Arc::clone(t);
+            Arc::new(move || t.is_cancelled()) as Arc<dyn Fn() -> bool + Send + Sync>
+        });
+        let res = install_plugin_package_bytes_with_policy_and_cancel(
             &p_clone,
             &buf,
             true,
@@ -1160,7 +1405,12 @@ pub async fn install_remote_plugin_with_policy(
             upstream_repo,
             allow_low_risk,
             official_reviewed,
-        )
+            check_cancel,
+        );
+        if res.is_err() {
+            cleanup_plugin_staging_dirs(&p_clone, &clean_id_for_cleanup);
+        }
+        res
     })
     .await
     .map_err(|e| format!("安装远程插件任务失败: {e}"))??;

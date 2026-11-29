@@ -570,6 +570,34 @@ pub fn install_plugin_archive_with_meta<R: Read + std::io::Seek>(
     upstream_repo: Option<String>,
     scan_report: Option<SecurityScanReport>,
 ) -> Result<InstallPackageResult, String> {
+    install_plugin_archive_with_meta_and_cancel(
+        paths,
+        archive,
+        overwrite,
+        source_label,
+        install_source,
+        upstream_repo,
+        scan_report,
+        None,
+    )
+}
+
+pub fn install_plugin_archive_with_meta_and_cancel<R: Read + std::io::Seek>(
+    paths: &ManagerPaths,
+    archive: &mut ZipArchive<R>,
+    overwrite: bool,
+    source_label: &str,
+    install_source: Option<String>,
+    upstream_repo: Option<String>,
+    scan_report: Option<SecurityScanReport>,
+    is_cancelled: Option<std::sync::Arc<dyn Fn() -> bool + Send + Sync>>,
+) -> Result<InstallPackageResult, String> {
+    let check_cancelled = || {
+        is_cancelled.as_ref().is_some_and(|f| f())
+    };
+    if check_cancelled() {
+        return Err(crate::marketplace::INSTALL_CANCELLED_ERR.to_string());
+    }
     let (entry, validated, strip_prefix) = read_manifest_from_zip(archive)?;
     let plugin_id = entry.id.clone();
 
@@ -581,10 +609,6 @@ pub fn install_plugin_archive_with_meta<R: Read + std::io::Seek>(
     let replaced = existing_idx.is_some() || dest_dir.exists();
     if replaced && !overwrite {
         return Err(format!("插件已存在且未允许覆盖: {plugin_id}"));
-    }
-
-    if existing_idx.is_some() {
-        let _ = supervisor::stop_plugin(paths, &plugin_id);
     }
 
     let nanos = SystemTime::now()
@@ -600,6 +624,9 @@ pub fn install_plugin_archive_with_meta<R: Read + std::io::Seek>(
 
     let extract_res: Result<(), String> = (|| {
         for (idx, rel, is_dir) in &validated {
+            if check_cancelled() {
+                return Err(crate::marketplace::INSTALL_CANCELLED_ERR.to_string());
+            }
             if !strip_prefix.is_empty() && format!("{rel}/") == strip_prefix {
                 continue;
             }
@@ -633,6 +660,14 @@ pub fn install_plugin_archive_with_meta<R: Read + std::io::Seek>(
                 std::io::copy(&mut src, &mut dst)
                     .map_err(|e| format!("解压插件文件失败 ({}): {e}", target.display()))?;
             }
+        }
+
+        if check_cancelled() {
+            return Err(crate::marketplace::INSTALL_CANCELLED_ERR.to_string());
+        }
+
+        if existing_idx.is_some() {
+            let _ = supervisor::stop_plugin(paths, &plugin_id);
         }
 
         if dest_dir.exists() {
@@ -768,7 +803,37 @@ pub fn install_plugin_package_bytes_with_policy(
     allow_low_risk: bool,
     allow_official_high_risk: bool,
 ) -> Result<InstallPackageResult, String> {
+    install_plugin_package_bytes_with_policy_and_cancel(
+        paths,
+        bytes,
+        overwrite,
+        source_label,
+        install_source,
+        upstream_repo,
+        allow_low_risk,
+        allow_official_high_risk,
+        None,
+    )
+}
+
+pub fn install_plugin_package_bytes_with_policy_and_cancel(
+    paths: &ManagerPaths,
+    bytes: &[u8],
+    overwrite: bool,
+    source_label: &str,
+    install_source: Option<String>,
+    upstream_repo: Option<String>,
+    allow_low_risk: bool,
+    allow_official_high_risk: bool,
+    is_cancelled: Option<std::sync::Arc<dyn Fn() -> bool + Send + Sync>>,
+) -> Result<InstallPackageResult, String> {
+    if is_cancelled.as_ref().is_some_and(|f| f()) {
+        return Err(crate::marketplace::INSTALL_CANCELLED_ERR.to_string());
+    }
     let report = security_scan::scan_zip_bytes(bytes)?;
+    if is_cancelled.as_ref().is_some_and(|f| f()) {
+        return Err(crate::marketplace::INSTALL_CANCELLED_ERR.to_string());
+    }
     let official_reviewed_override =
         allow_official_high_risk && install_source.as_deref() == Some("official");
     if report.blocked && !official_reviewed_override {
@@ -785,7 +850,7 @@ pub fn install_plugin_package_bytes_with_policy(
     }
     let cursor = std::io::Cursor::new(bytes);
     let mut archive = ZipArchive::new(cursor).map_err(|e| format!("无效的 ZIP 插件包: {e}"))?;
-    install_plugin_archive_with_meta(
+    install_plugin_archive_with_meta_and_cancel(
         paths,
         &mut archive,
         overwrite,
@@ -793,6 +858,7 @@ pub fn install_plugin_package_bytes_with_policy(
         install_source,
         upstream_repo,
         Some(report),
+        is_cancelled,
     )
 }
 

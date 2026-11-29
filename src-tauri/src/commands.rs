@@ -24,7 +24,7 @@ use crate::supervisor;
 use crate::token_usage;
 use crate::tray::{apply_dwm_titlebar_theme, resolve_theme_is_dark, update_tray_menu};
 use crate::updater;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -41,6 +41,7 @@ pub struct AppState {
     pub automatic_checks_started: AtomicBool,
     pub update_check_lock: Mutex<()>,
     pub marketplace_cache: Mutex<Option<RemoteMarketplaceResult>>,
+    pub remote_install_cancels: Mutex<HashMap<String, Arc<marketplace::DownloadCancelToken>>>,
 }
 
 #[derive(Default)]
@@ -902,18 +903,28 @@ pub async fn install_remote_plugin(
     upstream_repo: Option<String>,
     allow_low_risk: Option<bool>,
 ) -> Result<InstallPackageResult, String> {
-    let allow_official_high_risk = {
+    let (allow_official_high_risk, expected_size) = {
         let is_official = install_source
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .unwrap_or("official")
             == "official";
-        if !is_official {
+        let guard = state.marketplace_cache.lock().await;
+        let expected_sha = sha256.as_deref().unwrap_or("").trim();
+        let cached_size = guard.as_ref().and_then(|snap| {
+            snap.plugins
+                .iter()
+                .find(|item| {
+                    item.id.eq_ignore_ascii_case(plugin_id.trim())
+                        && item.download_url == download_url.trim()
+                })
+                .map(|item| item.size)
+                .filter(|&sz| sz > 0)
+        });
+        let official_ok = if !is_official {
             false
         } else {
-            let guard = state.marketplace_cache.lock().await;
-            let expected_sha = sha256.as_deref().unwrap_or("").trim();
             guard.as_ref().is_some_and(|snap| {
                 snap.plugins.iter().any(|item| {
                     (item.tier.is_empty() || item.tier == "official")
@@ -923,9 +934,24 @@ pub async fn install_remote_plugin(
                         && (expected_sha.is_empty() || item.sha256.eq_ignore_ascii_case(expected_sha))
                 })
             })
-        }
+        };
+        (official_ok, cached_size)
     };
-    let res = marketplace::install_remote_plugin_with_policy(
+    let cancel_key = plugin_id.trim().to_ascii_lowercase();
+    let cancel_token = Arc::new(marketplace::DownloadCancelToken::new());
+    {
+        let mut guard = state.remote_install_cancels.lock().await;
+        if let Some(prev) = guard.insert(cancel_key.clone(), Arc::clone(&cancel_token)) {
+            prev.cancel();
+        }
+    }
+
+    let app_for_progress = app.clone();
+    let progress_cb: std::sync::Arc<dyn Fn(crate::models::RemoteInstallProgress) + Send + Sync> =
+        std::sync::Arc::new(move |progress| {
+            let _ = app_for_progress.emit("marketplace:install-progress", progress);
+        });
+    let res = marketplace::install_remote_plugin_with_policy_progress_and_cancel(
         &state.paths,
         plugin_id,
         download_url,
@@ -934,11 +960,50 @@ pub async fn install_remote_plugin(
         upstream_repo,
         allow_low_risk.unwrap_or(true),
         allow_official_high_risk,
+        expected_size,
+        Some(progress_cb),
+        Some(Arc::clone(&cancel_token)),
     )
-    .await?;
+    .await;
+
+    {
+        let mut guard = state.remote_install_cancels.lock().await;
+        if guard
+            .get(&cancel_key)
+            .is_some_and(|existing| Arc::ptr_eq(existing, &cancel_token))
+        {
+            guard.remove(&cancel_key);
+        }
+    }
+
+    let res = res?;
     emit_overview_bg(&app, &state.paths).await;
     refresh_marketplace_cache_if_present(&app, &state).await;
     Ok(res)
+}
+
+#[tauri::command]
+pub async fn cancel_remote_plugin_install(
+    state: State<'_, AppState>,
+    plugin_id: String,
+) -> Result<bool, String> {
+    let key = plugin_id.trim().to_ascii_lowercase();
+    let token = {
+        let guard = state.remote_install_cancels.lock().await;
+        guard.get(&key).cloned()
+    };
+    if let Some(token) = token {
+        token.cancel();
+        let paths = state.paths.clone();
+        let clean_id = plugin_id.trim().to_string();
+        let _ = tokio::task::spawn_blocking(move || {
+            marketplace::cleanup_plugin_staging_dirs(&paths, &clean_id);
+        })
+        .await;
+        Ok(true)
+    } else {
+        Ok(false)
+    }
 }
 
 #[tauri::command]

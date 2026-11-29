@@ -4,7 +4,6 @@ import {
   AlertCircle,
   AlertTriangle,
   CloudDownload,
-  Download,
   ExternalLink,
   FolderGit2,
   RefreshCw,
@@ -18,6 +17,10 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { PluginMonogram } from "../components/BrandMark";
+import {
+  InstallProgressButton,
+  type InstallProgressState,
+} from "../components/InstallProgressButton";
 import {
   SearchInput,
   SegmentedControl,
@@ -46,11 +49,13 @@ interface MarketplacePageProps {
   remoteMarketplace: RemoteMarketplaceResult | null;
   loadingRemote: boolean;
   installingRemoteId: string | null;
+  installProgressById?: Record<string, InstallProgressState>;
   updatingAllRemote: boolean;
   isDark: boolean;
   tier?: MarketTierKey;
   onChangeTier?: (tier: MarketTierKey) => void;
   onInstallRemote: (pkg: RemotePluginInfo) => void;
+  onCancelRemote?: (pkg: RemotePluginInfo) => void;
   onUpdateAllRemote: () => void;
   onRefreshRemote: () => void;
   onOpenExternalUrl: (url: string) => void;
@@ -68,11 +73,13 @@ export function MarketplacePage({
   remoteMarketplace,
   loadingRemote,
   installingRemoteId,
+  installProgressById,
   updatingAllRemote,
   isDark,
   tier: controlledTier,
   onChangeTier,
   onInstallRemote,
+  onCancelRemote,
   onUpdateAllRemote,
   onRefreshRemote,
   onOpenExternalUrl,
@@ -393,7 +400,7 @@ export function MarketplacePage({
           ) : (
             <div className="divide-y divide-[var(--border-hairline)] px-2">
               {filteredRemote.map((pkg) => {
-                const isInstalling = installingRemoteId === pkg.id;
+                const pkgProgress = installProgressById?.[pkg.id.toLowerCase()] ?? null;
                 const busyAny = updatingAllRemote || Boolean(installingRemoteId);
                 const displayName = sanitizePlainText(pkg.name) || pkg.id;
                 const authorName = sanitizePlainText(pkg.author) || t("未知", "Unknown");
@@ -485,83 +492,48 @@ export function MarketplacePage({
 
                       <div className="flex shrink-0 items-center gap-2">
                         {pkg.conflictBlocked ? (
-                          <>
-                            <StatusPill tone="danger">{t("禁止覆盖官方", "Official Protected")}</StatusPill>
-                            <button
-                              type="button"
-                              onClick={() => onOpenDetail(pkg)}
-                              className="agy-btn px-3 py-1.5 text-[12.5px]"
-                            >
-                              {t("详情", "Details")}
-                            </button>
-                          </>
+                          <StatusPill tone="danger">{t("禁止覆盖官方", "Official Protected")}</StatusPill>
                         ) : pkg.hasUpdate || pkg.status === "update-available" ? (
-                          <>
-                            <StatusPill tone="warn">
-                              {t("可更新", "Update")} {formatVersionText(pkg.installedVersion)} →{" "}
-                              {formatVersionText(pkg.version)}
-                            </StatusPill>
-                            <button
-                              type="button"
-                              onClick={() => onOpenDetail(pkg)}
-                              className="agy-btn px-3 py-1.5 text-[12.5px]"
-                            >
-                              {t("详情", "Details")}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyAny}
-                              onClick={() => onInstallRemote(pkg)}
-                              className="agy-btn-primary px-3 py-1.5 text-[12.5px]"
-                            >
-                              <Download className="h-3.5 w-3.5" />
-                              <span>{isInstalling ? t("更新中...", "Updating...") : t("立即更新", "Update")}</span>
-                            </button>
-                          </>
+                          <StatusPill tone="warn">
+                            {t("可更新", "Update")} {formatVersionText(pkg.installedVersion)} →{" "}
+                            {formatVersionText(pkg.version)}
+                          </StatusPill>
                         ) : pkg.installed ? (
-                          <>
-                            <StatusPill tone="ok">{t("已是最新", "Up to date")}</StatusPill>
-                            <button
-                              type="button"
-                              onClick={() => onOpenDetail(pkg)}
-                              className="agy-btn px-3 py-1.5 text-[12.5px]"
-                            >
-                              {t("详情", "Details")}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyAny}
-                              onClick={() => onInstallRemote(pkg)}
-                              className="agy-btn px-3 py-1.5 text-[12.5px]"
-                            >
-                              <Download className="h-3.5 w-3.5" />
-                              <span>{isInstalling ? t("安装中...", "Installing...") : t("重装", "Reinstall")}</span>
-                            </button>
-                          </>
+                          <StatusPill tone="ok">{t("已是最新", "Up to date")}</StatusPill>
+                        ) : pkg.isNew || pkg.status === "new" ? (
+                          <StatusPill tone="info">{t("新插件", "New")}</StatusPill>
                         ) : (
-                          <>
-                            {pkg.isNew || pkg.status === "new" ? (
-                              <StatusPill tone="info">{t("新插件", "New")}</StatusPill>
-                            ) : (
-                              <StatusPill tone="muted">{t("未安装", "Available")}</StatusPill>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => onOpenDetail(pkg)}
-                              className="agy-btn px-3 py-1.5 text-[12.5px]"
-                            >
-                              {t("详情", "Details")}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyAny}
-                              onClick={() => onInstallRemote(pkg)}
-                              className="agy-btn-primary px-3.5 py-1.5 text-[12.5px]"
-                            >
-                              <Download className="h-3.5 w-3.5" />
-                              <span>{isInstalling ? t("下载中...", "Downloading...") : t("下载安装", "Install")}</span>
-                            </button>
-                          </>
+                          <StatusPill tone="muted">{t("未安装", "Available")}</StatusPill>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => onOpenDetail(pkg)}
+                          className="agy-btn px-3 py-1.5 text-[12.5px]"
+                        >
+                          {t("详情", "Details")}
+                        </button>
+
+                        {!pkg.conflictBlocked && (
+                          <InstallProgressButton
+                            label={
+                              pkg.hasUpdate || pkg.status === "update-available"
+                                ? t("更新", "Update")
+                                : pkg.installed
+                                  ? t("重装", "Reinstall")
+                                  : t("安装", "Install")
+                            }
+                            variant={
+                              pkg.installed &&
+                              !(pkg.hasUpdate || pkg.status === "update-available")
+                                ? "secondary"
+                                : "primary"
+                            }
+                            disabled={busyAny}
+                            progress={pkgProgress}
+                            onClick={() => onInstallRemote(pkg)}
+                            onCancel={onCancelRemote ? () => onCancelRemote(pkg) : undefined}
+                          />
                         )}
                       </div>
                     </div>
@@ -611,20 +583,6 @@ export function MarketplacePage({
           )}
         </section>
       </div>
-
-      {/* Footer note */}
-      <footer className="flex items-center justify-between px-0.5 text-[11.5px] text-[var(--text-faint)]">
-        <span>{t("市场每 5 分钟自动检查更新", "Marketplace checks for updates every 5 minutes")}</span>
-        {remoteMarketplace?.checkedAt && (
-          <span className="hidden tabular-nums sm:inline">
-            {remoteMarketplace.source === "github-release"
-              ? t("主数据源：仓库发布页", "Source: GitHub Releases")
-              : remoteMarketplace.source === "catalog"
-                ? t("主数据源：仓库清单", "Source: Repository Catalog")
-                : ""}
-          </span>
-        )}
-      </footer>
 
       {/* Quick Submit Third-Party Plugin Modal */}
       <AnimatePresence>

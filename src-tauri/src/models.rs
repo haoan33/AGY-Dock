@@ -679,6 +679,16 @@ pub struct RemoteMarketplaceResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RemoteInstallProgress {
+    pub plugin_id: String,
+    pub phase: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: u64,
+    pub percent: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ThirdPartyPreflightResult {
     pub repo: String,
     pub owner: String,

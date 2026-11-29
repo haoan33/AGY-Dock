@@ -719,3 +719,195 @@ progress.agy-quota-progress::-moz-progress-bar {
   z-index: 2;
   border-color: var(--sage);
 }
+
+/* Circular Morphing Install Progress Button (Transition 3: Shrink-to-Circle -> Ring Bloom -> Check -> Reinstall) */
+.agy-install-morph {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  font-size: 12.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease,
+    color 180ms ease,
+    transform 120ms ease,
+    opacity 150ms ease;
+}
+
+.agy-install-morph.is-primary {
+  background-color: var(--primary-bg);
+  color: var(--primary-text);
+  border: 1px solid var(--primary-bg);
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.agy-install-morph.is-primary:hover:not(:disabled) {
+  background-color: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
+.agy-install-morph.is-secondary {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-hairline);
+  border-radius: 9px;
+  font-weight: 500;
+}
+
+.agy-install-morph.is-secondary:hover:not(:disabled) {
+  background-color: var(--bg-surface-soft);
+  border-color: var(--border-strong);
+}
+
+.agy-install-morph.is-primary:active:not(:disabled),
+.agy-install-morph.is-secondary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.agy-install-morph:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.agy-install-morph.is-primary:disabled {
+  background-color: var(--bg-subtle);
+  color: var(--text-faint);
+  border-color: var(--border-hairline);
+  cursor: not-allowed;
+}
+
+.agy-install-morph.is-secondary:disabled {
+  color: var(--text-faint);
+  background-color: var(--bg-surface-soft);
+  border-color: var(--border-hairline);
+  cursor: not-allowed;
+}
+
+.agy-install-morph.is-ring {
+  border-radius: 9999px;
+  background-color: var(--bg-surface);
+  border: 1px solid transparent;
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  cursor: default;
+}
+
+.agy-install-morph.is-ring.is-cancellable {
+  cursor: pointer;
+}
+
+.agy-install-morph.is-ring.is-cancellable:hover {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+  box-shadow: none;
+}
+
+.agy-install-morph.is-ring.is-cancellable:active {
+  transform: scale(0.95);
+}
+
+.agy-install-morph.is-done {
+  border-radius: 9999px;
+  background-color: var(--ok-bg);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  box-shadow: 0 1px 4px rgba(16, 185, 129, 0.14);
+  cursor: default;
+}
+
+.agy-install-morph-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  opacity: 1;
+  filter: blur(0px);
+  transform: scale(1);
+  transition:
+    opacity 150ms ease 90ms,
+    filter 160ms ease 90ms,
+    transform 180ms ease 90ms;
+}
+
+.agy-install-morph.is-ring .agy-install-morph-label,
+.agy-install-morph.is-done .agy-install-morph-label {
+  opacity: 0;
+  filter: blur(2px);
+  transform: scale(0.84);
+  pointer-events: none;
+  transition:
+    opacity 120ms ease,
+    filter 130ms ease,
+    transform 140ms ease;
+}
+
+.agy-install-morph-overlay {
+  position: absolute;
+  inset: -1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scale(0.86);
+  pointer-events: none;
+  transition:
+    opacity 140ms ease,
+    transform 180ms ease;
+}
+
+.agy-install-morph.is-ring .agy-install-morph-overlay,
+.agy-install-morph.is-done .agy-install-morph-overlay {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity 200ms ease 130ms,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1) 130ms;
+}
+
+.agy-install-ring-arc {
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  transition: stroke-dashoffset 140ms ease-out;
+}
+
+@keyframes agy-install-ring-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.agy-install-ring-spin {
+  transform-origin: 50% 50%;
+  animation: agy-install-ring-rotate 1s linear infinite;
+}
+
+@keyframes agy-install-check-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.agy-install-check-pop {
+  animation: agy-install-check-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

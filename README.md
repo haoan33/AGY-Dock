@@ -1,6 +1,6 @@
 <div align="center">
 
-# AGY Dock (`AGY-Dock` v2.10.1)
+# AGY Dock (`AGY-Dock` v2.10.2)
 
 **AGY Dock**（原 *AGY Plugin Manager* / `AGY-Launcher`）是一个专为 **Google Antigravity IDE** 打造的解耦式 Windows 桌面控制中心、进程管家与 Chrome DevTools Protocol（CDP）桥接启动器。
 
@@ -62,14 +62,14 @@ AGY Dock 在 [`AGY-Launcher/plugin-packages/`](AGY-Launcher/plugin-packages/) �
 
 ### 方式一：独立 Windows 安装包（推荐）
 
-1. 下载或自行构建 `dist-release/AGY-Dock-Setup-v2.10.1.exe`。
+1. 下载或自行构建 `dist-release/AGY-Dock-Setup-v2.10.2.exe`。
 2. 运行安装向导：
    - 自动扫描本机 `Antigravity.exe` 安装位置（也可手动浏览指定）。
    - 默认将纯净的管理端程序安装到 `%LOCALAPPDATA%\AGY-Plugin-Manager`，升级时自动保留现有配置与已装插件。
    - 自动创建**桌面**和**开始菜单**快捷方式（`AGY Dock`），安装完成后立即启动。
 3. 支持自动化或 CI 静默安装：
    ```powershell
-   .\AGY-Dock-Setup-v2.10.1.exe /S
+   .\AGY-Dock-Setup-v2.10.2.exe /S
    ```
 
 ### 方式二：安装插件（插件市场或拖拽安装包）

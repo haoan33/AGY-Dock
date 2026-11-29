@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
-  Download,
   ExternalLink,
   Play,
   RefreshCw,
@@ -14,6 +13,10 @@ import {
 } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { PluginMonogram } from "../components/BrandMark";
+import {
+  InstallProgressButton,
+  type InstallProgressState,
+} from "../components/InstallProgressButton";
 import { MOTION_EASE, MOTION_SPRING, StatusPill } from "../components/MotionPrimitives";
 import { ReleaseNotes } from "../components/ReleaseNotes";
 import {
@@ -36,6 +39,7 @@ interface ExternalPluginDetailPageProps {
   plugin: PluginRuntimeStatus | null;
   remoteRelease?: RemotePluginInfo | null;
   updatingRemote?: boolean;
+  installProgress?: InstallProgressState | null;
   isDark: boolean;
   busy?: boolean;
   backLabel?: string;
@@ -45,6 +49,7 @@ interface ExternalPluginDetailPageProps {
   onAction: (pluginId: string, action: "start" | "stop" | "restart") => void;
   onOpenLog: (pluginId: string) => void;
   onUpdateRemote?: (pkg: RemotePluginInfo) => void;
+  onCancelRemote?: (pkg: RemotePluginInfo) => void;
   onOpenUrl?: (url: string) => void;
   onToast?: (message: string, tone?: "info" | "ok" | "warn" | "error") => void;
 }
@@ -369,6 +374,7 @@ export function ExternalPluginDetailPage({
   plugin,
   remoteRelease = null,
   updatingRemote = false,
+  installProgress = null,
   isDark,
   busy = false,
   backLabel,
@@ -378,6 +384,7 @@ export function ExternalPluginDetailPage({
   onAction,
   onOpenLog,
   onUpdateRemote,
+  onCancelRemote,
   onOpenUrl,
   onToast,
 }: ExternalPluginDetailPageProps) {
@@ -815,41 +822,43 @@ export function ExternalPluginDetailPage({
                   <ScrollText className="h-3.5 w-3.5" />
                   <span>{t("实时日志", "Live Logs")}</span>
                 </button>
-                {remoteRelease?.hasUpdate && onUpdateRemote && (
-                  <button
-                    type="button"
-                    disabled={busy || updatingRemote}
-                    onClick={() => onUpdateRemote(remoteRelease)}
-                    className="agy-btn-primary"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>
-                      {updatingRemote
-                        ? t("更新中...", "Updating...")
-                        : t(
-                            `更新到 ${formatVersionText(remoteRelease.version)}`,
-                            `Update to ${formatVersionText(remoteRelease.version)}`,
-                          )}
-                    </span>
-                  </button>
-                )}
+                {remoteRelease &&
+                  !remoteRelease.conflictBlocked &&
+                  onUpdateRemote &&
+                  (remoteRelease.hasUpdate || Boolean(installProgress)) && (
+                    <InstallProgressButton
+                      label={
+                        remoteRelease.hasUpdate
+                          ? t("更新", "Update")
+                          : t("重装", "Reinstall")
+                      }
+                      title={
+                        remoteRelease.hasUpdate
+                          ? t(
+                              `更新到 ${formatVersionText(remoteRelease.version)}`,
+                              `Update to ${formatVersionText(remoteRelease.version)}`,
+                            )
+                          : undefined
+                      }
+                      variant={remoteRelease.hasUpdate ? "primary" : "secondary"}
+                      disabled={busy || updatingRemote}
+                      progress={installProgress}
+                      onClick={() => onUpdateRemote(remoteRelease)}
+                      onCancel={onCancelRemote ? () => onCancelRemote(remoteRelease) : undefined}
+                    />
+                  )}
               </>
             ) : remoteRelease ? (
               <>
                 {!remoteRelease.conflictBlocked && onUpdateRemote && (
-                  <button
-                    type="button"
+                  <InstallProgressButton
+                    label={t("安装", "Install")}
+                    variant="primary"
                     disabled={busy || updatingRemote}
+                    progress={installProgress}
                     onClick={() => onUpdateRemote(remoteRelease)}
-                    className="agy-btn-primary"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>
-                      {updatingRemote
-                        ? t("下载中...", "Downloading...")
-                        : t("下载安装", "Install")}
-                    </span>
-                  </button>
+                    onCancel={onCancelRemote ? () => onCancelRemote(remoteRelease) : undefined}
+                  />
                 )}
                 {displayHomepage && onOpenUrl && (
                   <button

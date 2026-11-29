@@ -6,6 +6,25 @@ Format follows the rules in `AGY-Launcher/AGENTS.md` and Semantic Versioning (`M
 
 ---
 
+## [v2.10.2] - 2026-11-29 15:50
+### Summary
+- Add real-time circular SVG download progress (`InstallProgressButton`) with shrink-to-circle morph animation, live streaming percentage readout from the Rust backend (`marketplace:install-progress`), a green checkmark completion state held for 1.5s, and smooth morph back to the standard "Reinstall" button.
+- Add hover-to-cancel interaction on the circular progress ring: hovering turns the ring red and switches the center percentage to "取消 / Cancel", and clicking invokes `cancel_remote_plugin_install` to immediately abort the in-flight download/extraction via `DownloadCancelToken` and remove any `.staging-<id>-*` temporary directories without touching existing installed plugins.
+- Switch remote plugin downloads from a fixed `120s` total timeout to `20s` connect timeout + `45s` idle read timeout so large plugin packages (60+ MB) do not get prematurely cut off near completion.
+- Immediately apply optimistic installed state upon remote install completion, extend error/warning toast visibility to `5.5s`, tighten spacing next to the "Details" button, shorten action labels to "安装 / 更新 / 重装", and remove the footer hint row from the Marketplace page.
+- Bump synchronized version manifests to `2.10.2` (PATCH release).
+
+### Files Changed
+- `src-tauri/src/models.rs`, `src-tauri/src/marketplace.rs`, `src-tauri/src/plugins.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/lib.rs` — streaming `RemoteInstallProgress` events, `DownloadCancelToken`, `cancel_remote_plugin_install` command, `.staging-*` temp directory cleanup, and connect/read timeout separation for large downloads.
+- `src/components/InstallProgressButton.tsx`, `src/index.css` — circular morphing install progress button with hover-to-cancel visual states and completion checkmark transition.
+- `src/types/ipc.ts`, `src/lib/ipc.ts`, `src/App.tsx`, `src/pages/MarketplacePage.tsx`, `src/pages/ExternalPluginDetailPage.tsx` — IPC progress listener, cancel handler with race guard, optimistic installed status update, shortened button copy, and Marketplace footer removal.
+- `VERSION`, `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`, `AGY-Launcher/server.mjs`, `AGY-Launcher/lib/process-manager.mjs`, `README.md`, `README_EN.md`, `CHANGELOG.md`, `AGY-Launcher/MAINTENANCE_LOG.md` — synchronized `2.10.2` version bump, changelog, and maintenance log.
+
+### Verification
+- `npm run build` (`tsc --noEmit && vite build`) -> built 2282 modules in 3.52s, 0 errors.
+- `node --test scripts/process-plugin-submission.test.mjs AGY-Launcher/tests/process-manager.test.mjs` -> 18 passed, 0 failed.
+- `cargo test --manifest-path src-tauri/Cargo.toml` -> 68 passed, 0 failed (`agy_dock_lib`).
+
 ## [v2.10.1] - 2026-11-29 15:05
 ### Summary
 - Replace the "Manage" button with "Details" in the Marketplace list and add a "Details" button (plus clickable info area) for uninstalled, updatable, and conflict-blocked marketplace entries.
