@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-11-30T07:40:00Z",
+  "updatedAt": "2026-11-30T13:39:40Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -161,17 +161,17 @@
     {
       "id": "haoan33.agy-beautify",
       "name": "AGY Beautify",
-      "version": "1.7.1",
+      "version": "2.0.2",
       "author": "hongyanmo (AGY Dock 适配: HaoAn)",
       "description": "Google Antigravity 2.0 液态玻璃主题、原生标题栏同步、壁纸工作室、自动压缩上下文、全屏 Token/美元监控台、星尘模型滑条、界面汉化、右键文件定位与侧边栏 Office 实时预览套件。",
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/agy-beautify/releases/download/v1.7.1/haoan33.agy-beautify-v1.7.1.zip",
+      "downloadUrl": "https://github.com/haoan33/agy-beautify/releases/download/v2.0.2/haoan33.agy-beautify-v2.0.2.zip",
       "homepage": "https://github.com/haoan33/agy-beautify",
-      "changelog": "- 基于原作者 [hongyanmo/agy-beautify](https://github.com/hongyanmo/agy-beautify) (\u000b1.7.0, MIT License) 适配 **AGY Dock** 插件规范（插件 ID：haoan33.agy-beautify）。\n- 完整保留液态玻璃/磨砂/实体主题、原生标题栏透明同步、壁纸工作室、左下角上下文自动压缩卡片、5 小时/周额度重置倒计时、左侧全屏 Token 与美元监控台、Gemini 星尘模型滑条、全界面中文汉化、文件右键定位及侧边栏 Office 文档预览。\n- 新增内置设置页面 settings.html，支持一键切换主题与与现有插件（动态汉化 / Office 预览 / 模型滑条）按需共存开关。\n- 移除独立免 TUN 快捷方式/进程重启与内置自更新模块（由 AGY Dock 统一托管），并通过安全筛查（\riskLevel: none）。",
-      "sha256": "9b56263a767d633cee3d7ff484e699f181ad84ef12d5936f2d4bdf607f8b8d59",
-      "size": 150279,
-      "publishedAt": "2026-11-29T13:26:43Z",
-      "releaseTag": "v1.7.1",
+      "changelog": "- 基于原作者 [hongyanmo/agy-beautify](https://github.com/hongyanmo/agy-beautify) (v2.0.1, MIT License) 适配 **AGY Dock** 插件规范（插件 ID：\\haoan33.agy-beautify\\）。\n- 新增 **10 项全模块化 DIY 开关**与 **3 步首次欢迎向导**（支持一键安全模式与多套组合预设）。\n- 新增 **插件冲突检测中心**（静态插件扫描 + 实时 DOM 探针 + 官方客户端 \\\u0007pp.asar\\ 版本识别 + 停用插件残留一键清理）。\n- 新增监控台 **调用明细**（含 \\\tok/s\\ 输出速率与首字延迟 TTFT）、**运行中实时思维链**，以及异步子智能体/排队消息防重复 \\/compact\\ 修复。\n- 优化本地对话数据库异步分片读取，保障 \\/health\\ 健康检查秒级响应，并通过安全筛查（\\\riskLevel: none\\）。",
+      "sha256": "7d807d05a2596ab10935954866db726f50062dcb09ef90e8def348d60bdd0f94",
+      "size": 204208,
+      "publishedAt": "2026-11-30T13:27:26Z",
+      "releaseTag": "v2.0.2",
       "upstreamRepo": "haoan33/agy-beautify",
       "riskLevel": "none",
       "riskFindings": []
