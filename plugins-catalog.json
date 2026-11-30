@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-11-30T14:23:42Z",
+  "updatedAt": "2026-11-30T14:51:17Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -20,16 +20,16 @@
     {
       "id": "antigravity-hans",
       "name": "Antigravity Hans (动态汉化)",
-      "version": "0.7.13",
+      "version": "0.7.14",
       "author": "HaoAn",
       "description": "纯 Node.js CDP 动态注入引擎，实时汉化 Antigravity 界面、Agent 面板与 Swarm 看板，并支持保留 Google Sans 西文的中文字体与字重设置（无任何 .exe 二进制，零杀软误报）。",
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/v2.4.0/antigravity-hans-v0.7.13.zip",
+      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/antigravity-hans-v0.7.14/antigravity-hans-v0.7.14.zip",
       "homepage": "https://github.com/haoan33/AGY-Dock",
-      "changelog": "- 补全 Antigravity 首次打开时的登录界面及新手引导全流程汉化：覆盖欢迎标题、商务/SSO 登录按钮、手动授权码登录提示、账号校验与异常页（含常见问题链接）、订阅/许可证选择页，以及登录后的主题选择、功能介绍、隐私条款与首次启动向导。\n- 新增内嵌登录引导页（`/onboarding`）的自动识别支持，修复此前部分登录引导场景未自动触发汉化以及个别介绍文案半汉化的问题。\n- （含 `v0.7.12` 优化）优化启动连接速度，优先直连本机调试端口，显著降低启动后连不上导致汉化未生效的概率。",
-      "sha256": "5aa4aa2a9c514ea9831367587b264d83c86c47dc55612fc22efccfe27e480292",
-      "size": 180687,
-      "releaseTag": "v2.4.0"
+      "changelog": "- 修复「开始前还有最后一件事…」弹窗中「为你量身优化」与「一切由你掌控」下方说明文字未完全汉化的问题（补充适配其中围绕产品名分段渲染的文本）。",
+      "sha256": "8adb22dcf681aedc75d4b78c2892cedd253b12fae163d5344fc85e3e5c2cf9c4",
+      "size": 181129,
+      "releaseTag": "antigravity-hans-v0.7.14"
     },
     {
       "id": "agy-telemetry",
