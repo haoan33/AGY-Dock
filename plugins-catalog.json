@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-11-29T13:27:16Z",
+  "updatedAt": "2026-11-30T07:40:00Z",
   "plugins": [
     {
       "id": "office-viewer",
       "name": "Antigravity Office Viewer",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "author": "HaoAn",
       "description": "通过 CDP 为 Antigravity 右侧栏提供 Word / Excel / PPT / PDF 高清实时预览。",
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/v2.4.0/office-viewer-v1.2.0.zip",
+      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/office-viewer-v1.2.1/office-viewer-v1.2.1.zip",
       "homepage": "https://github.com/haoan33/AGY-Dock",
-      "changelog": "新增本地离线 PDF 预览支持（内置 Mozilla PDF.js v5.3.93），绕过系统 .mjs MIME 注册表异常导致的原生 PDF 无限加载问题；支持按需懒渲染、文本选择复制、页码跳转、旋转、Ctrl+F 查找、加密 PDF 输入及适应宽度缩放，并补充 HTTP Range 分片读取。",
-      "sha256": "d1db95ad919b7aeab3ce481e44d71995f8f514040251de588233c7a5b2ef5db6",
-      "size": 3278737,
-      "releaseTag": "v2.4.0"
+      "changelog": "- 修复部分 Excel 表格（如含 `$B$4` 固定单元格引用、`\"\"` 空文字或嵌套公式的 `.xlsx` 文件）预览时触发死循环导致报错 `Maximum call stack size exceeded` 无法打开的问题。\n- 升级内置表格公式计算能力：支持 `$` 固定单元格引用、嵌套公式、`COUNTA` 等常用函数、严格防死循环与深度限制，遇到不支持或异常公式时安全兜底不再卡崩页面。",
+      "sha256": "38ab8a933d723c29151f1873ade260209a3d3145f3ea3cd968caeb1e42ee0a98",
+      "size": 3284059,
+      "releaseTag": "office-viewer-v1.2.1"
     },
     {
       "id": "antigravity-hans",
