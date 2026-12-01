@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-11-30T14:51:17Z",
+  "updatedAt": "2026-12-01T00:46:41Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -20,16 +20,16 @@
     {
       "id": "antigravity-hans",
       "name": "Antigravity Hans (动态汉化)",
-      "version": "0.7.14",
+      "version": "0.7.15",
       "author": "HaoAn",
       "description": "纯 Node.js CDP 动态注入引擎，实时汉化 Antigravity 界面、Agent 面板与 Swarm 看板，并支持保留 Google Sans 西文的中文字体与字重设置（无任何 .exe 二进制，零杀软误报）。",
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/antigravity-hans-v0.7.14/antigravity-hans-v0.7.14.zip",
+      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/antigravity-hans-v0.7.15/antigravity-hans-v0.7.15.zip",
       "homepage": "https://github.com/haoan33/AGY-Dock",
-      "changelog": "- 修复「开始前还有最后一件事…」弹窗中「为你量身优化」与「一切由你掌控」下方说明文字未完全汉化的问题（补充适配其中围绕产品名分段渲染的文本）。",
-      "sha256": "8adb22dcf681aedc75d4b78c2892cedd253b12fae163d5344fc85e3e5c2cf9c4",
-      "size": 181129,
-      "releaseTag": "antigravity-hans-v0.7.14"
+      "changelog": "- 补全模型选择菜单底部的「Upgrade to AI Ultra」（升级到 AI Ultra）等套餐升级按钮及受限模型提示文案的汉化。",
+      "sha256": "69202fd429cbab94cc7ae1f794fc67e28d4b3307a09451ec7467b1c5129039fa",
+      "size": 181376,
+      "releaseTag": "antigravity-hans-v0.7.15"
     },
     {
       "id": "agy-telemetry",
