@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-01T00:46:41Z",
+  "updatedAt": "2026-12-01T16:30:13Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -20,16 +20,16 @@
     {
       "id": "antigravity-hans",
       "name": "Antigravity Hans (动态汉化)",
-      "version": "0.7.15",
+      "version": "0.7.16",
       "author": "HaoAn",
       "description": "纯 Node.js CDP 动态注入引擎，实时汉化 Antigravity 界面、Agent 面板与 Swarm 看板，并支持保留 Google Sans 西文的中文字体与字重设置（无任何 .exe 二进制，零杀软误报）。",
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/antigravity-hans-v0.7.15/antigravity-hans-v0.7.15.zip",
+      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/antigravity-hans-v0.7.16/antigravity-hans-v0.7.16.zip",
       "homepage": "https://github.com/haoan33/AGY-Dock",
-      "changelog": "- 补全模型选择菜单底部的「Upgrade to AI Ultra」（升级到 AI Ultra）等套餐升级按钮及受限模型提示文案的汉化。",
-      "sha256": "69202fd429cbab94cc7ae1f794fc67e28d4b3307a09451ec7467b1c5129039fa",
-      "size": 181376,
-      "releaseTag": "antigravity-hans-v0.7.15"
+      "changelog": "- 修复聊天回复正文中出现的 `Release`、`Default`、`Context` 等英文词汇被误翻成按钮文案（如“松开”）的问题：补全适配新版 Antigravity 聊天回复与用户消息区域识别规则，继续保留「已思考 X 秒」「已工作 X 秒」等折叠控件汉化。",
+      "sha256": "1abaa7f5135e208554db2bb1dc941a184a7f7b3874045fd0e64f0af0dddd4d97",
+      "size": 181507,
+      "releaseTag": "antigravity-hans-v0.7.16"
     },
     {
       "id": "agy-telemetry",
