@@ -76,16 +76,16 @@
     {
       "id": "obsidian-prism-lite",
       "name": "Obsidian Prism Lite (黑曜棱镜轻量版)",
-      "version": "1.6.2",
+      "version": "1.6.3",
       "author": "RMvdesi (精简适配: HaoAn)",
       "description": "基于 Obsidian Prism 精简重构的轻量光学界面美化与 WebGPU 离屏渲染动效插件，包含四套深浅配色、磨砂切面质感、多线程离屏首屏波纹与推理深度滑块、边缘微光提醒、代码块折叠及侧栏项目/对话滑块切换。",
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/obsidian-prism-lite-v1.6.2/obsidian-prism-lite-v1.6.2.zip",
+      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/obsidian-prism-lite-v1.6.3/obsidian-prism-lite-v1.6.3.zip",
       "homepage": "https://github.com/RMvdesi/obsidian-prism",
-      "changelog": "- 调整侧栏「项目 | 对话」切换栏位置：现在直接锚定在「项目 / 对话」列表分组正上方、Antigravity 原生「插件（Plugins）」分组下方；若未安装带侧栏入口的原生插件，依然正常显示在列表正上方；若原生「插件」分组稍晚异步加载出现，也会自动确保其保持在切换栏上方、不会被挤到下面。\n- 点击切换「项目」和「对话」仅控制项目列表与对话列表的显隐，不再误影响原生「插件」分组，同时保持中英文界面、深浅色主题和侧栏字体缩放兼容。\n- 修复切换到「对话」标签时列表顶部留出过多空白，以及下滑对话列表时「对话」标题、筛选按钮和新建「+」按钮向下跳动的问题。",
-      "sha256": "8ceacf928e997b990d1ad297849b86e96ffe1d73e7d29ecddc18f378a5361571",
-      "size": 255546,
-      "releaseTag": "obsidian-prism-lite-v1.6.2"
+      "changelog": "- 修复斜杠命令与 @ 提及弹出面板背景全透明、与后方聊天内容重叠无法看清的问题，补全实色卡片底色、边框阴影与置顶显示层级，兼容深浅色主题。",
+      "sha256": "e72cc03b172c8ab81b62b132713c8be1291f8a59e89f847e09e1b6c6e74402d6",
+      "size": 255639,
+      "releaseTag": "obsidian-prism-lite-v1.6.3"
     },
     {
       "id": "rmvdesi.obsidian-prism",
