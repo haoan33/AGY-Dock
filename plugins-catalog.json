@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-01T17:10:08Z",
+  "updatedAt": "2026-12-02T17:10:28Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -143,36 +143,40 @@
     {
       "id": "aembers.gemineko-hive",
       "name": "Gemineko Hive · 基米窝",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "author": "AEmbers (AGY Dock 适配: HaoAn)",
       "description": "Google Antigravity 主题引擎与社区商店：13 槽位控件商店、Theme Studio MCP、5 角色动态立绘与语音包、光学主题与口令换肤、17 项成就皮肤、表情贴纸及 O(1) 流式性能优化。",
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/gemineko-hive-v1.0.4/aembers.gemineko-hive-v1.0.4.zip",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/gemineko-hive/releases/download/v1.0.5/aembers.gemineko-hive-v1.0.5.zip",
       "homepage": "https://github.com/AEmbers/gemineko-hive",
-      "changelog": "### Gemineko Hive · 基米窝 v1.0.4（同步上游 v1.0.0 ~ v1.0.4 + AGY Dock 适配）\n\n- **控件商店（13 槽位）与 Theme Studio MCP v1.0**：支持 13 处界面控件独立换肤包、`GWIDGET1:...` 分享口令码导入导出与实时交互微调。\n- **5 角色动态立绘 & 推理星穹重绘**：新增主角团动态立绘、摸头音效语音包与模型推理区域 4 套全息形态。\n- **架构重构与视觉修复（v1.0.2 ~ v1.0.3）**：主题引擎拆分为模块化架构，修复浅色晶面宽表格裁切与选中会话行悬停发白问题。\n- **长对话流式 O(1) 增量性能优化（v1.0.4）**：超长对话流式输出期间改用末尾窗口扫描与增量同步，显著降低高帧波动与卡顿。\n- **AGY Dock 托管适配**：延续关闭主题后调色板依然可用、隐藏原生侧栏跳转并直开内置浮窗商店、Windows 后台隐藏控制台窗口与零告警安全扫描。",
-      "sha256": "9afd8e4250862ab5b9aaff00a8946f170a5289da5bf588c94d7e9905de56c1b6",
-      "size": 85744608,
-      "publishedAt": "2026-12-01T17:09:23Z",
-      "releaseTag": "gemineko-hive-v1.0.4",
-      "upstreamRepo": "AEmbers/gemineko-hive",
+      "changelog": "- 依据最新 AGY Dock 插件接入规范在 `agy-plugin.json` 补齐标准分类标签 `categories: [\"ui\", \"fun\"]` 与原作者署名 `AEmbers (AGY Dock 适配: HaoAn)`。\n- 在 AGY Dock 打包流程彻底排除独立自更新程序 `src/sidecar/self-updater.mjs`，并在主题工坊 UI 中隐藏托管模式下的内置检查更新与自动静默更新控件，统一由 AGY Dock 插件市场管理更新。\n- 修复离线 MCP 处理器对已裁剪文件的静默依赖并重建 `dist/gemineko-hive.js`；同时调整上游自动检查脚本为每天北京时间 `23:23` 运行。",
+      "sha256": "3bde441252719c45390734b350b3664daa0b475abfd1e827e64230bc56a73764",
+      "size": 85738749,
+      "publishedAt": "2026-12-02T17:09:45Z",
+      "releaseTag": "v1.0.5",
+      "upstreamRepo": "antigravity-dock-plugins-community/gemineko-hive",
       "riskLevel": "none",
-      "riskFindings": []
+      "riskFindings": [],
+      "categories": [
+        "ui",
+        "fun"
+      ]
     },
     {
       "id": "haoan33.agy-beautify",
       "name": "AGY Beautify",
-      "version": "2.1.1",
+      "version": "2.1.2",
       "author": "hongyanmo (AGY Dock 适配: HaoAn)",
       "description": "Google Antigravity 2.0 模块化美化与效率套件：10 项 DIY 开关、6 套氛围预设（含赛博霓虹夜城/森屿自然）与 8 档字体包、液态玻璃、纯解码 tok/s 与 Token/美元监控台、自动压缩上下文、实时思维链、星尘滑条、界面汉化、右键定位与 Office 预览。",
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/agy-beautify/releases/download/v2.1.1/haoan33.agy-beautify-v2.1.1.zip",
-      "homepage": "https://github.com/haoan33/agy-beautify",
-      "changelog": "### AGY Beautify v2.1.1（同步上游 v2.1.0 + AGY Dock 适配）\n\n- **氛围主题与高清壁纸（6 套预设）**：新增 **⚡ 赛博霓虹 · 夜城**（内置高清雨夜轻轨壁纸）与 **🌿 森屿自然 · 浅色**，精简移除旧版像素掌机与极简磨砂（旧设置自动平滑迁移），同步更新设置页预设。\n- **8 档主题排版字体包**：支持跟随氛围自动配对、原生默认、赛博机甲、森屿人文、霞鹜文楷、书卷衬线、极客等宽与自定义字体清洗，可在侧栏及插件设置页切换。\n- **Issue #8 输出速度统计修复**：排除首字等待（TTFT）并过滤短步工具调用与缓冲突刺，按有效输出加权计算各模型真实纯解码 `tok/s` 与缓存命中率。\n- **Linux 与回环通信加固**：引入 `loopback_fetch.mjs` 绕过系统代理保护本地连接，并支持 `/proc` 调试端口发现与终端识别。\n- **AGY Dock 安全适配**：完整保留 10 项 DIY 模块与欢迎向导退出修复；裁剪不兼容的外部子代理/免 TUN/自更新模块；通过安全审查（`blocked: false`，仅加载 Google Fonts / jsDelivr 网页字体样式表提醒）。",
-      "sha256": "31a505c20d24de1e6d53f98d5576e761f8edcb6597704b99e3e72cf11e3343af",
-      "size": 454517,
-      "publishedAt": "2026-12-01T17:08:27Z",
-      "releaseTag": "v2.1.1",
-      "upstreamRepo": "haoan33/agy-beautify",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-beautify/releases/download/v2.1.2/haoan33.agy-beautify-v2.1.2.zip",
+      "homepage": "https://github.com/antigravity-dock-plugins-community/agy-beautify",
+      "changelog": "- 依据最新 AGY Dock 插件接入规范在 `agy-plugin.json` 补齐标准分类标签 `categories: [\"ui\", \"monitor\", \"i18n\", \"docs\"]`，并对齐独立社区仓库主页 `https://github.com/antigravity-dock-plugins-community/agy-beautify`（继续保留原作者 `hongyanmo/agy-beautify` 署名与链接）。\n- 强化 `scripts/package.py` 与自动化测试，校验标准分类枚举并确保禁用独立模块（`updater.mjs`、`proxy_bridge.mjs`、`setup_notun.mjs`、`sidecar.json`、`ext_subagent.mjs`、`hooks.json`、`mcp_config.json`）不打入分发包。\n- 调整上游自动检查脚本运行时间为每天北京时间 `23:07`（避开整点调度高峰）并补全剥离列表。",
+      "sha256": "a5bd5c166aab4d19a7017b0a88847021cccc399113df68b2ba505c5048e6e13e",
+      "size": 454587,
+      "publishedAt": "2026-12-02T17:05:58Z",
+      "releaseTag": "v2.1.2",
+      "upstreamRepo": "antigravity-dock-plugins-community/agy-beautify",
       "riskLevel": "low",
       "riskFindings": [
         {
@@ -197,6 +201,12 @@
             "cdn.jsdelivr.net"
           ]
         }
+      ],
+      "categories": [
+        "ui",
+        "monitor",
+        "i18n",
+        "docs"
       ]
     }
   ]
