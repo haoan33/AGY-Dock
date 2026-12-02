@@ -214,17 +214,35 @@ async function githubFetch(url, headers = {}, timeoutMs = 25000) {
   return fetch(url, { headers: merged, signal: AbortSignal.timeout(timeoutMs) });
 }
 
+export async function fetchRepoReleases(repo, fetchFn = githubFetch) {
+  const [listRes, latestRes] = await Promise.all([
+    fetchFn(`https://api.github.com/repos/${repo}/releases?per_page=30`),
+    fetchFn(`https://api.github.com/repos/${repo}/releases/latest`).catch(() => null),
+  ]);
+  if (!listRes?.ok && !latestRes?.ok) {
+    throw new Error(`HTTP ${listRes?.status ?? 500}`);
+  }
+  const listJson = listRes?.ok ? await listRes.json() : [];
+  const releases = Array.isArray(listJson) ? [...listJson] : [];
+  if (latestRes?.ok) {
+    const latest = await latestRes.json();
+    if (latest && typeof latest === 'object' && latest.tag_name) {
+      const exists = releases.some(
+        (r) =>
+          (r?.id && latest.id && r.id === latest.id) ||
+          String(r?.tag_name || '') === String(latest.tag_name),
+      );
+      if (!exists) releases.unshift(latest);
+    }
+  }
+  return releases;
+}
+
 export async function syncCatalogPlugins(plugins, options = {}) {
   const {
     isOfficial = false,
     pendingOfficial = [],
-    fetchReleasesFn = async (repo) => {
-      const relRes = await githubFetch(`https://api.github.com/repos/${repo}/releases?per_page=30`);
-      if (!relRes.ok) {
-        throw new Error(`HTTP ${relRes.status}`);
-      }
-      return relRes.json();
-    },
+    fetchReleasesFn = (repo) => fetchRepoReleases(repo, githubFetch),
     downloadBufferFn = async (downloadUrl) => {
       const dlRes = await githubFetch(downloadUrl, { Accept: 'application/octet-stream' }, 60000);
       if (!dlRes.ok) {

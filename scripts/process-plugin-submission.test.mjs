@@ -9,6 +9,7 @@ import {
 } from './process-plugin-submission.mjs';
 import { hasCredentialTheftRisk, scanZipBuffer, stripComments } from './scan-plugin.mjs';
 import {
+  fetchRepoReleases,
   isNewerSemver,
   pickBestReleaseAsset,
   syncCatalogPlugins,
@@ -498,4 +499,30 @@ test('syncCatalogPlugins isolates per-plugin errors, validates manifests, suppor
   assert.equal(catalogPlugins[3].changelog, '');
   assert.equal(catalogPlugins[4].version, '1.1.0');
   assert.equal(catalogPlugins[4].downloadUrl, 'https://example.invalid/bundle.zip');
+});
+
+test('fetchRepoReleases merges /releases/latest when /releases list is empty or stale', async () => {
+  const staleListFetch = async (url) => {
+    if (url.endsWith('/releases?per_page=30')) {
+      return { ok: true, status: 200, json: async () => [{ id: 1, tag_name: 'v1.6.4' }] };
+    }
+    if (url.endsWith('/releases/latest')) {
+      return { ok: true, status: 200, json: async () => ({ id: 2, tag_name: 'v1.6.5' }) };
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+  const merged = await fetchRepoReleases('org/repo', staleListFetch);
+  assert.deepEqual(
+    merged.map((r) => r.tag_name),
+    ['v1.6.5', 'v1.6.4'],
+  );
+
+  const emptyListFetch = async (url) => {
+    if (url.endsWith('/releases?per_page=30')) {
+      return { ok: true, status: 200, json: async () => [] };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  const onlyEmpty = await fetchRepoReleases('org/empty', emptyListFetch);
+  assert.deepEqual(onlyEmpty, []);
 });
