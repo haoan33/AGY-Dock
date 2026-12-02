@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-02T17:10:28Z",
+  "updatedAt": "2026-12-02T17:20:44Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -9,13 +9,21 @@
       "version": "1.2.1",
       "author": "HaoAn",
       "description": "通过 CDP 为 Antigravity 右侧栏提供 Word / Excel / PPT / PDF 高清实时预览。",
+      "categories": [
+        "docs",
+        "utility"
+      ],
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/office-viewer-v1.2.1/office-viewer-v1.2.1.zip",
-      "homepage": "https://github.com/haoan33/AGY-Dock",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/office-viewer/releases/download/v1.2.1/office-viewer-v1.2.1.zip",
+      "homepage": "https://github.com/antigravity-dock-plugins-community/office-viewer",
       "changelog": "- 修复部分 Excel 表格（如含 `$B$4` 固定单元格引用、`\"\"` 空文字或嵌套公式的 `.xlsx` 文件）预览时触发死循环导致报错 `Maximum call stack size exceeded` 无法打开的问题。\n- 升级内置表格公式计算能力：支持 `$` 固定单元格引用、嵌套公式、`COUNTA` 等常用函数、严格防死循环与深度限制，遇到不支持或异常公式时安全兜底不再卡崩页面。",
-      "sha256": "38ab8a933d723c29151f1873ade260209a3d3145f3ea3cd968caeb1e42ee0a98",
-      "size": 3284059,
-      "releaseTag": "office-viewer-v1.2.1"
+      "sha256": "6eecb9da5d6bd4884522857334ac7c9abaa4cbdbf6d29b8fcfa75daf000adc92",
+      "size": 3284055,
+      "releaseTag": "v1.2.1",
+      "publishedAt": "2026-12-02T16:49:24Z",
+      "upstreamRepo": "antigravity-dock-plugins-community/office-viewer",
+      "riskLevel": "none",
+      "riskFindings": []
     },
     {
       "id": "antigravity-hans",
@@ -23,13 +31,20 @@
       "version": "0.7.16",
       "author": "HaoAn",
       "description": "纯 Node.js CDP 动态注入引擎，实时汉化 Antigravity 界面、Agent 面板与 Swarm 看板，并支持保留 Google Sans 西文的中文字体与字重设置（无任何 .exe 二进制，零杀软误报）。",
+      "categories": [
+        "i18n"
+      ],
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/antigravity-hans-v0.7.16/antigravity-hans-v0.7.16.zip",
-      "homepage": "https://github.com/haoan33/AGY-Dock",
-      "changelog": "- 修复聊天回复正文中出现的 `Release`、`Default`、`Context` 等英文词汇被误翻成按钮文案（如“松开”）的问题：补全适配新版 Antigravity 聊天回复与用户消息区域识别规则，继续保留「已思考 X 秒」「已工作 X 秒」等折叠控件汉化。",
-      "sha256": "1abaa7f5135e208554db2bb1dc941a184a7f7b3874045fd0e64f0af0dddd4d97",
-      "size": 181507,
-      "releaseTag": "antigravity-hans-v0.7.16"
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/antigravity-hans/releases/download/v0.7.16/antigravity-hans-v0.7.16.zip",
+      "homepage": "https://github.com/antigravity-dock-plugins-community/antigravity-hans",
+      "changelog": "- 修复聊天回复正文内的英文词汇（如 `Release`、`Default`、`Context` 等）在流式输出时被误译为界面按钮文案的问题，精准识别 `[data-testid=\"agent-response\"]`、`[data-testid=\"planner-response-text\"]` 与用户消息气泡区域。\n- 继续保留思考/工作耗时折叠按钮与操作卡片的汉化，同步适配 Antigravity 最新界面。",
+      "sha256": "0331ce3b68d82034d18e7b9d1b660e251e06ea3b37cc8da43d8b755255caaaaa",
+      "size": 181504,
+      "releaseTag": "v0.7.16",
+      "publishedAt": "2026-12-02T16:49:33Z",
+      "upstreamRepo": "antigravity-dock-plugins-community/antigravity-hans",
+      "riskLevel": "none",
+      "riskFindings": []
     },
     {
       "id": "agy-telemetry",
@@ -37,13 +52,20 @@
       "version": "1.3.6",
       "author": "HaoAn",
       "description": "在对话右上角极简显示输出速度、缓存命中率与上下文占比，悬停展示完整统计与响应模型。",
+      "categories": [
+        "monitor"
+      ],
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/v2.4.0/agy-telemetry-v1.3.6.zip",
-      "homepage": "https://github.com/haoan33/AGY-Dock",
-      "changelog": "新增本地对话记录 transcript.jsonl 直读作为历史总量与已用模型主来源，按步骤号与界面实时数据无重复合并（保留思考/回复拆分与实时流式刷新）；同步修复顶部历史回填入口查找限制与全量模式自动重试。",
-      "sha256": "558256832fac4dbf58d6a7730092543c622e1996c7571109c9686d322f050d3c",
-      "size": 34007,
-      "releaseTag": "v2.4.0"
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-telemetry/releases/download/v1.3.6/agy-telemetry-v1.3.6.zip",
+      "homepage": "https://github.com/antigravity-dock-plugins-community/agy-telemetry",
+      "changelog": "- 新增本地对话记录 `transcript.jsonl` 直读作为历史总量与已用模型主来源，按步骤号与界面实时数据无重复合并（保留思考/回复拆分与实时流式刷新）。\n- 同步修复顶部历史回填入口查找限制与全量模式自动重试。",
+      "sha256": "d80b3e120b791dc4cc892b2a1d3fc5c959ab91598baf4335ff0d3fe557c5022f",
+      "size": 34006,
+      "releaseTag": "v1.3.6",
+      "publishedAt": "2026-12-02T16:49:41Z",
+      "upstreamRepo": "antigravity-dock-plugins-community/agy-telemetry",
+      "riskLevel": "none",
+      "riskFindings": []
     },
     {
       "id": "agy-quota-badge",
@@ -51,13 +73,20 @@
       "version": "1.2.1",
       "author": "HaoAn",
       "description": "在模型选择器旁显示 5 小时与周额度，悬停查看原生剩余额度和重置倒计时，支持低饱和/高饱和与自定义配色及刷新频率配置。",
+      "categories": [
+        "monitor"
+      ],
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/v2.4.0/agy-quota-badge-v1.2.1.zip",
-      "homepage": "https://github.com/haoan33/AGY-Dock",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-quota-badge/releases/download/v1.2.1/agy-quota-badge-v1.2.1.zip",
+      "homepage": "https://github.com/antigravity-dock-plugins-community/agy-quota-badge",
       "changelog": "修复首次打开 Antigravity 停留在首页时额度图标可能不显示、必须手动点进任意会话才会出现的问题：冷启动等待首页界面就绪后再挂载，不再将尚未加载完成的首页误判为忽略页面，并补齐加载中重试与瞬态错误恢复机制。",
-      "sha256": "b75cf2af5e182bca78d1c60784cf8a397e33657d0fb934f91147911cc0bd38d4",
-      "size": 37022,
-      "releaseTag": "v2.4.0"
+      "sha256": "bdb1b1fb19ccf0065b2aaa3bff9a159731700c9af1f7f16746175c378aab4f6b",
+      "size": 37020,
+      "releaseTag": "v1.2.1",
+      "publishedAt": "2026-12-02T16:49:49Z",
+      "upstreamRepo": "antigravity-dock-plugins-community/agy-quota-badge",
+      "riskLevel": "none",
+      "riskFindings": []
     },
     {
       "id": "agy-pixel-pets",
@@ -65,13 +94,20 @@
       "version": "1.1.0",
       "author": "RMvdesi (独立显卡重构: HaoAn)",
       "description": "独立像素桌面宠物插件，由独立后台线程与显卡绘制小螃蟹、小猫、小白龙、小蓝鲸及装扮迷你蟹群，支持连戳脾气、投喂零食、叠罗汉、日常小剧场及斜杠命令联动。",
+      "categories": [
+        "fun"
+      ],
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/v2.4.0/agy-pixel-pets-v1.1.0.zip",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-pixel-pets/releases/download/v1.1.0/agy-pixel-pets-v1.1.0.zip",
       "homepage": "https://github.com/RMvdesi/obsidian-prism",
       "changelog": "- 新增小白龙（喷火/振翅）、小蓝鲸（喷水柱/面包歇息）与 3 只装扮迷你小蟹（牛仔帽/墨镜/巫师帽），设置页新增四宠同堂、全家福大派对及单宠模式。\n- 补齐日常小剧场（种花、逗蝴蝶、拆信、擦杯子、干饭/吃鱼、小猫舔毛与追红点、深夜喝热饮与睡眠鼻泡）、搞笑彩蛋（着火喝水、挥荧光棒、拿麦唱歌、警灯）、双宠蹭蹭合演与迷你蟹骑头/追逐剧情。\n- 升级互动体验：5 段连戳脾气与生闷气、右键喂甜甜圈与 Alt+左键喂咖啡消气、长按抚摸、4 层叠罗汉平衡与堆叠小猫连点 4 下彩虹变色、打字问号/感叹号、菜单弹出探头偷看、角落小摆件及 9 大斜杠命令专属剧场。\n- 性能与省电优化：单循环统一调度与显卡单次合并绘制、睡眠 10fps / 静立 15fps / 散步剧场 30fps 分级降频，彩虹效果直接由显卡计算，零重复重绘与零多余消息传递。",
       "sha256": "d2b1cc7f3926c1fc00a435fd71c8bf5dcbcf9674919e10861b4469f9c22da494",
       "size": 74574,
-      "releaseTag": "v2.4.0"
+      "releaseTag": "v1.1.0",
+      "publishedAt": "2026-12-02T16:49:57Z",
+      "upstreamRepo": "antigravity-dock-plugins-community/agy-pixel-pets",
+      "riskLevel": "none",
+      "riskFindings": []
     },
     {
       "id": "obsidian-prism-lite",
@@ -79,13 +115,20 @@
       "version": "1.6.4",
       "author": "RMvdesi (精简适配: HaoAn)",
       "description": "基于 Obsidian Prism 精简重构的轻量光学界面美化与 WebGPU 离屏渲染动效插件，包含四套深浅配色、磨砂切面质感、多线程离屏首屏波纹与推理深度滑块、边缘微光提醒、代码块折叠及侧栏项目/对话滑块切换。",
+      "categories": [
+        "ui"
+      ],
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/obsidian-prism-lite-v1.6.4/obsidian-prism-lite-v1.6.4.zip",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/obsidian-prism-lite/releases/download/v1.6.4/obsidian-prism-lite-v1.6.4.zip",
       "homepage": "https://github.com/RMvdesi/obsidian-prism",
-      "changelog": "- 修复浅色模式下重启或更新插件后，窗口右上角控制按钮区域自动变黑的问题：正确跳过顶部栏的透明背景色，沿着顶部区域取真实底色，不再误设成纯黑。",
+      "changelog": "- 修复浅色模式下重启或更新插件后窗口右上角控制按钮区（Windows TitleBarOverlay）自动变黑的问题，对透明色正确回退沿顶部栏祖先链与背景变量取真实底色。\n- 包含 `v1.6.2–v1.6.3` 优化：侧栏字号随系统设置同步缩放、无上限原生满帧开关及官网同款「彩点光环（弧线聚拢）」首页背景动效。",
       "sha256": "4e578018a59ad4344013246a21464a99eaae469704b947af49ed5c497884ecd7",
       "size": 255819,
-      "releaseTag": "obsidian-prism-lite-v1.6.4"
+      "releaseTag": "v1.6.4",
+      "publishedAt": "2026-12-02T16:50:06Z",
+      "upstreamRepo": "antigravity-dock-plugins-community/obsidian-prism-lite",
+      "riskLevel": "none",
+      "riskFindings": []
     },
     {
       "id": "rmvdesi.obsidian-prism",
