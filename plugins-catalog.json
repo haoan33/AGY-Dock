@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-02T17:42:14Z",
+  "updatedAt": "2026-12-03T15:16:55Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -49,20 +49,20 @@
     {
       "id": "agy-telemetry",
       "name": "Antigravity Telemetry (会话与上下文监控)",
-      "version": "1.3.6",
+      "version": "1.4.0",
       "author": "HaoAn",
       "description": "在对话右上角极简显示输出速度、缓存命中率与上下文占比，悬停展示完整统计与响应模型。",
       "categories": [
         "monitor"
       ],
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-telemetry/releases/download/v1.3.6/agy-telemetry-v1.3.6.zip",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-telemetry/releases/download/v1.4.0/agy-telemetry-v1.4.0.zip",
       "homepage": "https://github.com/antigravity-dock-plugins-community/agy-telemetry",
-      "changelog": "- 新增本地对话记录 `transcript.jsonl` 直读作为历史总量与已用模型主来源，按步骤号与界面实时数据无重复合并（保留思考/回复拆分与实时流式刷新）。\n- 同步修复顶部历史回填入口查找限制与全量模式自动重试。",
-      "sha256": "d80b3e120b791dc4cc892b2a1d3fc5c959ab91598baf4335ff0d3fe557c5022f",
-      "size": 34006,
-      "releaseTag": "v1.3.6",
-      "publishedAt": "2026-12-02T16:49:41Z",
+      "changelog": "- 新增快速双击对话右上角上下文占比按钮即可一键触发原生 \\/compact\\ 压缩当前对话上下文，且不会清空或干扰输入框中正在编写的内容与附件。\n- 增加防误触保护：AI 正在回复时禁止中途打断并给出提示，空对话或 3 秒冷却期内自动防重入，并在按钮旁弹出轻量状态提示。\n- 在上下文详情浮窗底部新增操作提示。",
+      "sha256": "d5b79fb0dedd14caef83238da6af58de9966d760b893dbf3069dc693002ecd38",
+      "size": 36814,
+      "releaseTag": "v1.4.0",
+      "publishedAt": "2026-12-03T15:16:30Z",
       "upstreamRepo": "antigravity-dock-plugins-community/agy-telemetry",
       "riskLevel": "none",
       "riskFindings": []
