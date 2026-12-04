@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-04T16:39:05Z",
+  "updatedAt": "2026-12-04T16:50:36Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -255,20 +255,20 @@
     {
       "id": "haoan33.agy-profile-memory",
       "name": "AGY 个人档案与记忆库",
-      "version": "1.0.6",
+      "version": "1.0.7",
       "author": "HaoAn",
       "description": "加密个人档案库与长期记忆管理插件：纯内存解密、聊天消息下方弹出密码解锁卡片、支持手机动态验证器（微软/谷歌/苹果密码等）找回密码，以及类 Codex 分层长期记忆管理。",
       "categories": [
         "utility"
       ],
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-profile-memory/releases/download/v1.0.6/haoan33.agy-profile-memory-v1.0.6.zip",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-profile-memory/releases/download/v1.0.7/haoan33.agy-profile-memory-v1.0.7.zip",
       "homepage": "https://github.com/antigravity-dock-plugins-community/agy-profile-memory",
-      "changelog": "## AGY 个人档案与记忆库 v1.0.6\n\n- **托管地址迁移至官方社区组织**：插件仓库已正式迁入 `antigravity-dock-plugins-community/agy-profile-memory`，同步更新插件主页、仓库地址与官方市场目录自动同步配置。\n- **加密个人档案库（AGV3）**：使用 Argon2id 抗暴力破解密钥派生与 AES-256-GCM 认证加密，密码与解密密钥全程仅在内存中流转，硬盘绝不落盘明文；支持一键导入旧版 `vault.enc`。\n- **聊天窗口内原生解锁卡片**：AI 需要使用个人档案时自动在聊天消息下方（或空白处）弹出密码输入卡片，拦截宿主抢焦并自带时长选择菜单与首次建档引导，无需再切回桌面运行脚本。\n- **密码管理与多款手机验证器找回**：支持设置、修改与重置密码，内置离线本地二维码生成，兼容微软验证器、Google Authenticator、苹果「密码」、1Password、Bitwarden、Authy 等任意 6 位动态口令验证器。\n- **类 Codex 分层长期记忆库**：内置 `memory_summary.md`、`MEMORY.md`、`raw_memories.md`、`rollout_summaries/` 与 `notes/`，支持新会话开场自动注入核心摘要、多步骤复杂任务结束自动提醒 AI 沉淀记忆，以及设置页全文检索与可视化编辑。\n- **开源协议与作者**：基于 `GPL-3.0` 协议开源，原作者 `HaoAn`。",
-      "sha256": "58a7a827f7bc23a6591a9a846a63bb4a01f22d1c372b3a588b140bcf160a7984",
-      "size": 86832,
-      "publishedAt": "2026-12-03T15:40:33Z",
-      "releaseTag": "v1.0.6",
+      "changelog": "## AGY 个人档案与记忆库 v1.0.7\n\n- **修复多步骤任务自动记忆提醒把回复正文折叠隐藏的问题**：不再在 AI 回复完成后强行拦路补记记忆（避免 Antigravity 界面把前面写好的大段正文全部折叠进「已工作 X 分钟」里），改为在 AI 连续操作达到设定步数、**准备输出正式回答之前**于后台悄悄提醒顺手记录，随后正常一次性输出完整正文，彻底告别“小尾巴”遮挡正文。\n- **跨轮次步数隔离优化**：切换新消息对话后自动清零重算操作步数，避免前一次任务残留影响下一轮问答。\n- **同步优化设置页文案**：将「交互与偏好」中的自动记忆开关说明更新为更容易理解的表述。",
+      "sha256": "9823b85db09ad8381beca1d89ca20d0c1d4ea95a128ecc76e321bf3287072227",
+      "size": 87540,
+      "publishedAt": "2026-12-04T16:50:23Z",
+      "releaseTag": "v1.0.7",
       "upstreamRepo": "antigravity-dock-plugins-community/agy-profile-memory",
       "riskLevel": "none",
       "riskFindings": []
