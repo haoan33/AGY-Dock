@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-04T16:50:36Z",
+  "updatedAt": "2026-12-04T17:21:10Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -350,6 +350,51 @@
           "file": "node_modules/ws/lib/websocket.js",
           "targets": [
             "html.spec.whatwg.org"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "antigravity-dock-plugins-community.context-mode",
+      "name": "Context Mode (上下文省流与本地检索)",
+      "version": "2.0.2",
+      "author": "Phillip Webber (AGY Dock 适配: HaoAn)",
+      "description": "本地上下文省流与 SQLite 全文检索插件：拦截大体积日志和文件读取，按需检索代码片段，减少额度消耗并避免长对话失忆。",
+      "type": "node-companion",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/context-mode/releases/download/v2.0.2/antigravity-dock-plugins-community.context-mode-v2.0.2.zip",
+      "homepage": "https://github.com/antigravity-dock-plugins-community/context-mode",
+      "changelog": "- **基于上游 Domush/antigravity-plugin-context-mode 适配 AGY Dock**：支持独立启用/停用钩子拦截、检索工具与侧栏看板，并可在设置页调整单次读取拦截上限、自动收录上限与免拦截文件类型。\n- **修复文件夹搜索卡死与缓存膨胀问题**：扫描文件夹时自动跳过 \target、dist、\build、\node_modules 等编译与依赖目录，并跳过 .o、.rmeta、.rlib、.pdb、.exe 等二进制与编译产物文件，不再因误读机器码而拖死插件。\n- **更快更省空间**：新增扫描数量与体积安全上限、整批写入与空间彻底回收机制，避免后台工具排队超时与缓存文件持续暴涨。",
+      "sha256": "3fdf11f24ce1892de21dcb2e4787dd7e1e9038ded0ec840be1b1b18d68fe8b8d",
+      "size": 98650,
+      "publishedAt": "2026-12-04T17:20:27Z",
+      "releaseTag": "v2.0.2",
+      "upstreamRepo": "antigravity-dock-plugins-community/context-mode",
+      "riskLevel": "low",
+      "riskFindings": [
+        {
+          "severity": "low",
+          "code": "MANAGER_BRIDGE_PROCESS_CONTROL",
+          "title": "请求管理器白名单清理 Antigravity 子进程",
+          "detail": "插件通过管理器提供的安全白名单代办通道关闭卡死的 Antigravity 子进程，不会触碰主窗口或其他软件",
+          "file": "index.mjs",
+          "targets": []
+        },
+        {
+          "severity": "low",
+          "code": "OUTSIDE_PLUGIN_FS_WRITE",
+          "title": "向插件自身目录以外写入或修改文件",
+          "detail": "代码会在用户主目录或系统数据目录下写入文件",
+          "file": "lib/cli.js",
+          "targets": []
+        },
+        {
+          "severity": "low",
+          "code": "EXTERNAL_NETWORK",
+          "title": "向外部网址发送或请求数据",
+          "detail": "代码会连接外部地址：www.gstatic.com",
+          "file": "sidecars/dashboard/index.html",
+          "targets": [
+            "www.gstatic.com"
           ]
         }
       ]
