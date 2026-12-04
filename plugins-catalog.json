@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-03T15:41:13Z",
+  "updatedAt": "2026-12-04T16:39:05Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -272,6 +272,87 @@
       "upstreamRepo": "antigravity-dock-plugins-community/agy-profile-memory",
       "riskLevel": "none",
       "riskFindings": []
+    },
+    {
+      "id": "haoan33.agy-notify",
+      "name": "AGY Notify · QQ 遥控与群通知",
+      "version": "2.0.1",
+      "author": "HaoAn",
+      "description": "Antigravity task completion, approval, and error notifications via interactive QQ Bot (session switching, chat, media, approvals) and Feishu/WeCom/DingTalk/Slack/Discord webhooks.",
+      "categories": [
+        "utility",
+        "monitor"
+      ],
+      "type": "node-cdp",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-notify/releases/download/v2.0.1/haoan33.agy-notify-v2.0.1.zip",
+      "homepage": "https://github.com/antigravity-dock-plugins-community/agy-notify",
+      "changelog": "### 功能定位与核心亮点\n- **专注远程推送与 QQ 深度交互**：移除电脑端本地提示音、桌面弹窗与原生接管，仅保留远程消息推送，让插件更轻量稳定。\n- **QQ 机器人全功能交互遥控**：\n  - 支持任务完成、等待确认/审批、AI 提问、运行出错实时推送至 QQ；\n  - 支持直接发消息继续对话、长按引用通知精准回到原对话、回复 `允许`/`拒绝` 或 `/allow`/`/deny` 审批；\n  - 支持 `/projects` 汇总普通对话（Conversations）与全部项目、`/sessions`（及 `p1`/`p2` 分组筛选 + 纯数字直选会话）、`/chat` 后台直连开新对话，以及图片/视频/文件直接转发至 Antigravity。\n- **办公软件群通知（单向推送）**：保留飞书、企业微信、钉钉、Slack、Discord 与自定义 Webhook 通知推送，支持中文模板自定义、免打扰时段与后台窗口过滤。\n\n### 本次发布 (`v2.0.1`)\n- 插件正式更名为 **`haoan33.agy-notify`**，作者署名 **`HaoAn`**，采用 **`GPL-3.0-only`** 开源协议。\n- 修复 QQ 机器人普通消息自带编号干扰选列表导致 `p2` 后回数字 `1` 误转发给上一条通知的问题。\n- 全面翻新管理设置页 UI：放大字号、换装现代滑动开关，并拆分为「QQ 机器人」「消息与免打扰」「飞书与办公群」三大分页。",
+      "sha256": "b159a225908715e21dfd1ab54fd879c9c7da4616dcfa1369efd3440ca0418f54",
+      "size": 1361429,
+      "publishedAt": "2026-12-04T16:38:20Z",
+      "releaseTag": "v2.0.1",
+      "upstreamRepo": "antigravity-dock-plugins-community/agy-notify",
+      "riskLevel": "low",
+      "riskFindings": [
+        {
+          "severity": "low",
+          "code": "READS_CONVERSATION_DATA",
+          "title": "读取 Antigravity 对话或工作区记录",
+          "detail": "代码会读取本地对话历史或工作区记录目录",
+          "file": "lib/cdp-monitor.mjs",
+          "targets": []
+        },
+        {
+          "severity": "low",
+          "code": "EXTERNAL_NETWORK",
+          "title": "向外部网址发送或请求数据",
+          "detail": "代码会连接外部地址：api.sgroup.qq.com",
+          "file": "node_modules/@tencent-connect/qqbot-nodejs/dist/protocol/api/api-client.js",
+          "targets": [
+            "api.sgroup.qq.com"
+          ]
+        },
+        {
+          "severity": "low",
+          "code": "EXTERNAL_NETWORK",
+          "title": "向外部网址发送或请求数据",
+          "detail": "代码会连接外部地址：bots.qq.com",
+          "file": "node_modules/@tencent-connect/qqbot-nodejs/dist/protocol/api/token.js",
+          "targets": [
+            "bots.qq.com"
+          ]
+        },
+        {
+          "severity": "low",
+          "code": "EXTERNAL_NETWORK",
+          "title": "向外部网址发送或请求数据",
+          "detail": "代码会连接外部地址：api.sgroup.qq.com",
+          "file": "node_modules/@tencent-connect/qqbot-nodejs/src/protocol/api/api-client.ts",
+          "targets": [
+            "api.sgroup.qq.com"
+          ]
+        },
+        {
+          "severity": "low",
+          "code": "EXTERNAL_NETWORK",
+          "title": "向外部网址发送或请求数据",
+          "detail": "代码会连接外部地址：bots.qq.com",
+          "file": "node_modules/@tencent-connect/qqbot-nodejs/src/protocol/api/token.ts",
+          "targets": [
+            "bots.qq.com"
+          ]
+        },
+        {
+          "severity": "low",
+          "code": "EXTERNAL_NETWORK",
+          "title": "向外部网址发送或请求数据",
+          "detail": "代码会连接外部地址：html.spec.whatwg.org",
+          "file": "node_modules/ws/lib/websocket.js",
+          "targets": [
+            "html.spec.whatwg.org"
+          ]
+        }
+      ]
     }
   ]
 }
