@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-04T17:21:10Z",
+  "updatedAt": "2026-12-04T17:22:18Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -363,7 +363,7 @@
       "type": "node-companion",
       "downloadUrl": "https://github.com/antigravity-dock-plugins-community/context-mode/releases/download/v2.0.2/antigravity-dock-plugins-community.context-mode-v2.0.2.zip",
       "homepage": "https://github.com/antigravity-dock-plugins-community/context-mode",
-      "changelog": "- **基于上游 Domush/antigravity-plugin-context-mode 适配 AGY Dock**：支持独立启用/停用钩子拦截、检索工具与侧栏看板，并可在设置页调整单次读取拦截上限、自动收录上限与免拦截文件类型。\n- **修复文件夹搜索卡死与缓存膨胀问题**：扫描文件夹时自动跳过 \target、dist、\build、\node_modules 等编译与依赖目录，并跳过 .o、.rmeta、.rlib、.pdb、.exe 等二进制与编译产物文件，不再因误读机器码而拖死插件。\n- **更快更省空间**：新增扫描数量与体积安全上限、整批写入与空间彻底回收机制，避免后台工具排队超时与缓存文件持续暴涨。",
+      "changelog": "- **基于上游 `Domush/antigravity-plugin-context-mode` 适配 AGY Dock**：支持独立启用/停用钩子拦截、检索工具与侧栏看板，并可在设置页调整单次读取拦截上限、自动收录上限与免拦截文件类型。\n- **修复文件夹搜索卡死与缓存膨胀问题**：扫描文件夹时自动跳过 `target`、`dist`、`build`、`node_modules` 等编译与依赖目录，并跳过 `.o`、`.rmeta`、`.rlib`、`.pdb`、`.exe` 等二进制与编译产物文件，不再因误读机器码而拖死插件。\n- **更快更省空间**：新增扫描数量与体积安全上限、整批写入与空间彻底回收机制，避免后台工具排队超时与缓存文件持续暴涨。",
       "sha256": "3fdf11f24ce1892de21dcb2e4787dd7e1e9038ded0ec840be1b1b18d68fe8b8d",
       "size": 98650,
       "publishedAt": "2026-12-04T17:20:27Z",
