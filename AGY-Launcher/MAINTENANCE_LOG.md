@@ -6,6 +6,50 @@ Format follows the rules in `AGY-Launcher/AGENTS.md` and Semantic Versioning (`M
 
 ---
 
+## [v2.11.0] - 2026-12-05 11:32
+### Summary
+- Add **AGY Dock Plugin Hub** (`src-tauri/src/hub_sync.rs`, `src-tauri/src/mcp_hub.rs`, `src/McpHubApp.tsx`, `mcp-hub.html`, `vite.mcp-hub.config.ts`) as an Antigravity sidebar MCP App (`agy-dock-hub`) bundled into `dist-mcp-hub/mcp-hub.html` via `src-tauri/build.rs`, allowing users to browse marketplaces, install/update/toggle/uninstall plugins, drag-and-drop `.zip` packages, inspect logs, adjust embedded plugin settings, and relaunch Antigravity in plugin mode (`--relaunch-plugin-mode`), controlled by `ui.agySidebarHubEnabled` in Settings and auto-cleaned on NSIS uninstall (`--uninstall-hub`).
+- Add **MCP Server Marketplace** (`src-tauri/src/mcp_marketplace.rs`, `mcp-catalog.json`, `mcp-overrides.json`, `scripts/sync-mcp-registry.mjs`, `.github/workflows/sync-mcp-registry.yml`, `src/components/McpInstallModal.tsx`, `src/lib/mcpCategories.ts`) and **Official Skills Marketplace** (`src-tauri/src/skill_marketplace.rs`, `skills-catalog.json`, `skill-overrides.json`, `scripts/sync-official-skills.mjs`, `.github/workflows/sync-official-skills.yml`, `src/lib/skillCategories.ts`) into `MarketplacePage.tsx` with domain category filtering, `http`/`stdio` install configuration, installed-state detection, and one-click uninstall.
+- Add **Customization Context Budget Meter** (`src/components/ContextBudgetMeter.tsx`, `agy_config::get_customization_context_budget`) across Marketplace and AGY Native views to estimate token footprint for active Skills, Subagents, and MCP servers.
+- Introduce standardized multi-category plugin filtering (`ui`, `i18n`, `monitor`, `docs`, `fun`, `utility` in `src/lib/pluginCategories.ts`, `src-tauri/src/plugins.rs`, `scripts/process-plugin-submission.mjs`, `scripts/sync-third-party-releases.mjs`, `PLUGIN_INTEGRATION.md`, `plugins-catalog.json`, `third-party-catalog.json`), extract shared workspace/modal state (`src/lib/usePluginHubWorkspace.ts`, `src/components/PluginSharedModals.tsx`), remove legacy `PluginEditorModal.tsx` and unused Tauri commands, and add multi-phase local package drop feedback.
+- Synchronize `origin/main` marketplace updates (keeping `fetchRepoReleases` `/releases/latest` fallback and latest catalog entries such as `context-mode`, `agy-notify`, `agy-profile-memory`, `agy-telemetry` v1.4.0, `obsidian-prism-lite` v1.6.5, `aembers.gemineko-hive` v1.0.5, `haoan33.agy-beautify` v2.1.2), consolidate unreleased `v2.10.3` changes into the `2.11.0` public changelog, and bump all version manifests to `2.11.0` (MINOR release).
+
+### Files Changed
+- `src-tauri/src/hub_sync.rs`, `src-tauri/src/mcp_hub.rs`, `src-tauri/src/cli.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/supervisor.rs`, `src-tauri/build.rs`, `src-tauri/nsis/hooks.nsh` — Antigravity sidebar Plugin Hub MCP server, sync/uninstall CLI flags, plugin-mode relaunch, and embedded single-file bundle build hook.
+- `src-tauri/src/mcp_marketplace.rs`, `src-tauri/src/skill_marketplace.rs`, `src-tauri/src/agy_config.rs`, `src-tauri/src/marketplace.rs`, `src-tauri/src/plugins.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/models.rs`, `src-tauri/src/config.rs`, `src-tauri/src/detector.rs`, `src-tauri/src/security_scan.rs`, `src-tauri/src/storage.rs`, `src-tauri/src/updater.rs` — MCP/Skills marketplace backends, context budget calculator, plugin categories, and command/UI preference cleanup.
+- `src/McpHubApp.tsx`, `src/mcp-hub-main.tsx`, `mcp-hub.html`, `vite.mcp-hub.config.ts`, `src/App.tsx`, `src/lib/usePluginHubWorkspace.ts`, `src/components/PluginSharedModals.tsx`, `src/components/ContextBudgetMeter.tsx`, `src/components/McpInstallModal.tsx`, `src/components/TopBar.tsx`, `src/components/MotionPrimitives.tsx`, `src/lib/*Categories.ts`, `src/lib/format.ts`, `src/lib/i18n.tsx`, `src/lib/ipc.ts`, `src/types/ipc.ts`, `src/index.css`, `src/pages/*.tsx` — unified desktop + sidebar hub frontend, MCP & Skills marketplace UI, context budget meter, and legacy `PluginEditorModal.tsx` removal.
+- `.github/workflows/sync-mcp-registry.yml`, `.github/workflows/sync-official-skills.yml`, `scripts/sync-mcp-registry.mjs`, `scripts/sync-official-skills.mjs`, `scripts/sync-third-party-releases.mjs`, `scripts/process-plugin-submission.mjs`, `scripts/process-plugin-submission.test.mjs`, `scripts/scan-plugin.mjs`, `scripts/build-local.mjs`, `mcp-catalog.json`, `mcp-overrides.json`, `skills-catalog.json`, `skill-overrides.json`, `plugins-catalog.json`, `third-party-catalog.json`, `.gitignore` — automated MCP/Skills catalog sync workflows, category normalization, and local build sync.
+- `VERSION`, `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`, `AGY-Launcher/server.mjs`, `AGY-Launcher/lib/process-manager.mjs`, `README.md`, `README_EN.md`, `PLUGIN_INTEGRATION.md`, `CHANGELOG.md`, `AGY-Launcher/MAINTENANCE_LOG.md` — synchronized `2.11.0` version bump, bilingual documentation, changelog, and maintenance log.
+
+### Verification
+- `npm run build` (`tsc --noEmit && vite build && npm run build:mcp-hub`) -> built 2288 main modules in 4.47s and 2433 MCP Hub modules (`dist-mcp-hub/mcp-hub.html`, 1,113.63 kB) in 4.35s, 0 errors.
+- `node --test scripts/process-plugin-submission.test.mjs AGY-Launcher/tests/process-manager.test.mjs` -> 21 passed, 0 failed (12.25s).
+- `cargo test --manifest-path src-tauri/Cargo.toml` -> 79 passed, 0 failed (`agy_dock_lib` v2.11.0, finished in 3.53s).
+
+## [v2.10.3] - 2026-11-30 22:33
+### Summary
+- Local build & hot-update only (consolidated into `v2.11.0` for the public GitHub release):
+- Upgrade the **My Plugins (`MyPluginsPage`)** toolbar bulk-action button into a state-aware toggle: shows **Stop All (`停止全部`)** with danger-ghost styling whenever `runningCount > 0` (or `busyStopAll`), and automatically switches to **Start All (`启动全部`)** with `.agy-btn-ok-ghost` styling when all plugins are stopped (`runningCount === 0`), invoking `attach_enabled_plugins("attach")` so **only enabled plugins** are started while disabled plugins remain strictly skipped (and disabling the button when `enabledCount === 0`).
+- Guard against concurrent bulk actions (`busyStopAll || busyStartAll`) in `App.tsx` and `MyPluginsPage.tsx`.
+- Fix AGY Dock itself bypassing Windows System Proxy (Issue #11): enable `reqwest` `system-proxy`, `socks`, `http2`, and `charset` features in `src-tauri/Cargo.toml`, and introduce a unified outbound proxy helper (`detector::apply_outbound_proxy`, `detector::detect_os_configured_proxy_sync`, `detector::normalize_reqwest_no_proxy`) shared across Marketplace catalog sync & plugin downloads (`marketplace.rs`), HaoAn Lab update checks (`updater.rs`), and remote MCP endpoint probing (`agy_config.rs`).
+- Preserve explicit user `cfg.proxy` priority when enabled, automatically fall back to active Windows Registry `Internet Settings` (`ProxyEnable == 1`, supporting both single-port mixed proxies and `http=...;https=...;socks=...` per-protocol entries) or proxy environment variables when disabled, respect Direct mode when system proxy is off, and ensure loopback addresses (`127.0.0.1`, `localhost`, `::1`) and converted Windows `ProxyOverride` wildcard/CIDR rules bypass proxies cleanly.
+- Explicitly configure `.no_proxy()` on local plugin health probes in `supervisor.rs` so localhost plugin checks never route through external proxies.
+- Bump synchronized version manifests to `2.10.3` (PATCH release) and hot-update `D:\AGY Dock\AGY Dock.exe`.
+
+### Files Changed
+- `src/index.css`, `src/pages/MyPluginsPage.tsx`, `src/App.tsx` — add `.agy-btn-ok-ghost`, state-aware `停止全部 / 启动全部` toolbar toggle, `busyStopAll`/`busyStartAll` guards, and shared `runAttachEnabledPlugins` handler.
+- `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — enable `http2`, `charset`, `system-proxy`, and `socks` features on `reqwest`, and bump version to `2.10.3`.
+- `src-tauri/src/detector.rs` — add `detect_os_configured_proxy_sync`, `normalize_reqwest_no_proxy`, `apply_outbound_proxy`, shared registry/env helpers, and 2 unit tests (`normalize_reqwest_no_proxy_converts_windows_patterns`, `apply_outbound_proxy_routes_external_via_proxy_and_bypasses_loopback`).
+- `src-tauri/src/marketplace.rs`, `src-tauri/src/updater.rs`, `src-tauri/src/agy_config.rs`, `src-tauri/src/commands.rs` — route all AGY Dock outbound HTTP clients through `detector::apply_outbound_proxy`.
+- `src-tauri/src/supervisor.rs` — set explicit `.no_proxy()` on local plugin health check HTTP client.
+- `VERSION`, `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `AGY-Launcher/server.mjs`, `AGY-Launcher/lib/process-manager.mjs`, `README.md`, `README_EN.md`, `CHANGELOG.md`, `AGY-Launcher/MAINTENANCE_LOG.md` — synchronized `2.10.3` version bump, changelog, and maintenance log.
+
+### Verification
+- `npm run build` (`tsc --noEmit && vite build`) -> built 2282 modules in 4.05s, 0 errors (executed after final `App.tsx` / `MyPluginsPage.tsx` / `index.css` edits).
+- `cargo test --manifest-path src-tauri/Cargo.toml` -> 70 passed, 0 failed (`agy_dock_lib`, executed after final Rust edits).
+- `node --test scripts/process-plugin-submission.test.mjs AGY-Launcher/tests/process-manager.test.mjs` -> 18 passed, 0 failed.
+- `npm run build:local` -> built `AGY Dock.exe` in 2m 14s and hot-updated `D:\AGY Dock\AGY Dock.exe` (8.91 MB) without modifying user `plugins.json` or `plugins/`.
+
 ## [v2.10.2] - 2026-11-29 15:50
 ### Summary
 - Add real-time circular SVG download progress (`InstallProgressButton`) with shrink-to-circle morph animation, live streaming percentage readout from the Rust backend (`marketplace:install-progress`), a green checkmark completion state held for 1.5s, and smooth morph back to the standard "Reinstall" button.
