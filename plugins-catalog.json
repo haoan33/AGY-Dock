@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-05T15:58:53Z",
+  "updatedAt": "2026-12-05T16:51:11Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -408,20 +408,20 @@
     {
       "id": "antigravity-dock-plugins-community.agy-custom-image",
       "name": "AGY 自定义生图模型",
-      "version": "1.0.4",
+      "version": "1.1.1",
       "author": "HaoAn",
       "description": "为 Antigravity 接入自定义生图与改图接口：支持主流官方 API Key 与第三方中转站，可在管理页自动拉取模型列表、设定默认模型并一键测试生图。",
       "categories": [
         "utility"
       ],
       "type": "node-companion",
-      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-custom-image/releases/download/v1.0.4/antigravity-dock-plugins-community.agy-custom-image-v1.0.4.zip",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-custom-image/releases/download/v1.1.1/antigravity-dock-plugins-community.agy-custom-image-v1.1.1.zip",
       "homepage": "https://github.com/antigravity-dock-plugins-community/agy-custom-image",
-      "changelog": "## AGY 自定义生图模型 v1.0.4\n\n- 支持接入主流官方接口与各类泛用中转站 API Key（OpenAI 标准生图/改图、对话生图、新版 /v1/responses 接口、Google Gemini 原生生图、Google Imagen 原生接口）。\n- 在设置页支持多套方案管理、一键「自动获取模型列表」（自动识别生图模型与模型声明的可用通道 supported_endpoint_types）、搜索筛选与自定义默认模型。\n- 支持「画面比例 × 清晰度（1K / 2K / 4K / 手填像素）」联动换算与实时预览，支持 quality（低/中/高）与可选 moderation（审查等级 low / high），改图与文生图均完整透传。\n- 提示词规范：AI 统一使用英文编写画面描述与比例要求，图片内需要显示的文字则保留用户原始语言。\n- 支持在线测试生图预览及可选「拦截 AGY 自带生图」开关；严格遵循不乱重试与防重复扣费策略，报错自动附带请求编号。",
-      "sha256": "5cf767431726a3d34c7d8ab5dfbb9843884894e06535929f19a948c1b9e1ac24",
-      "size": 62253,
-      "publishedAt": "2026-12-05T15:53:43Z",
-      "releaseTag": "v1.0.4",
+      "changelog": "### 新增与优化 (v1.1.1)\n- **对话底栏生图模型快捷切换**：在原有模型按钮旁新增独立圆角描边切换胶囊（完全隔离于原文字模型菜单外，兼容各类 UI 美化插件与亮暗/毛玻璃主题）。\n- **自带与自定义免重启秒切**：顶部固定 **AGY 自带 · Nano Banana 2.1**，点选后立即切换为内置通道；中间按厂商（OpenAI、Google、阿里/通义、xAI、Flux、字节跳动等）自动分类，**仅保留接口列表内的生图模型**（自动隐藏语言模型与多余占位模型），支持鼠标悬浮展开二级模型列表及实时搜索。\n- **厂商矢量图标 & 星云流光滑条**：统一采用对应厂商彩色/矢量品牌图标，底部滑条复用 Obsidian Prism Lite 星云流光能量滑条，根据当前所选生图模型自动切换调节「生成质量（自动/低/中/高）」或「清晰度档位（自动/1K/2K/4K）」及常用比例。\n- **交互细节打磨**：修复调节滑条时卡片闪烁问题；选完二级菜单模型后保持弹窗常开，方便连续调节质量/清晰度档位；停用插件时优雅卸载界面挂件。",
+      "sha256": "fd4f54c05ba487875e2f973cfeb52afe58167e5a99ece88b2fedbf47243d9f16",
+      "size": 91322,
+      "publishedAt": "2026-12-05T16:50:46Z",
+      "releaseTag": "v1.1.1",
       "upstreamRepo": "antigravity-dock-plugins-community/agy-custom-image",
       "riskLevel": "low",
       "riskFindings": [
