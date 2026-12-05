@@ -326,6 +326,9 @@ Var AgyLegacyBinaryName
     nsExec::ExecToStack '"$INSTDIR\${MAINBINARYNAME}.exe" --stop'
     Pop $0
     Pop $1
+    nsExec::ExecToStack '"$INSTDIR\${MAINBINARYNAME}.exe" --uninstall-hub'
+    Pop $0
+    Pop $1
   ${EndIf}
 !macroend
 

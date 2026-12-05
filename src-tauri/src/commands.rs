@@ -5,15 +5,14 @@ use crate::detector;
 use crate::events;
 use crate::marketplace;
 use crate::models::{
-    AccountQuotaSnapshot, AntigravityDetectResult, AutoProxyResult, BundledPackageInfo,
-    CleanupResult, ClearLogResult, CustomMarketplaceRepo, DeleteLocalDirResult, DeletePluginResult,
-    FileFilterSpec, InstallPackageResult, LaunchResult, LifecycleConfig, LocalPluginPackage,
+    AccountQuotaSnapshot, AntigravityDetectResult, CleanupResult, ClearLogResult,
+    DeletePluginResult, FileFilterSpec, InstallPackageResult, LaunchResult, LifecycleConfig,
     LogTailResult, McpEndpointProbe, McpOverview, NativePluginInfo, OverviewSnapshot,
-    PluginActionResult, PluginConfigEntry, PluginPayload, PluginSettingsPageData,
-    ProjectRulesOverview, ProxyConfig, RemoteMarketplaceResult, RuleFileContent, RuleFileInfo,
-    SaveExeResult, SavePluginSettingsResult, SecurityScanReport, ShortcutResult, SkillDetail,
-    SkillInfo, StorageDeleteResult, StorageTreeResponse, SystemProxyDetection,
-    ThirdPartyPreflightResult, TokenUsageSnapshot, UiPreferences, UpdateCheckResult,
+    PluginActionResult, PluginConfigEntry, PluginSettingsPageData, ProjectRulesOverview,
+    ProxyConfig, RemoteMarketplaceResult, RuleFileContent, RuleFileInfo, SaveExeResult,
+    SavePluginSettingsResult, SecurityScanReport, ShortcutResult, SkillDetail, SkillInfo,
+    StorageDeleteResult, StorageTreeResponse, SystemProxyDetection, ThirdPartyPreflightResult,
+    TokenUsageSnapshot, UiPreferences, UpdateCheckResult,
 };
 use crate::paths::ManagerPaths;
 use crate::plugins;
@@ -77,26 +76,6 @@ pub async fn list_native_plugins(
     tokio::task::spawn_blocking(move || plugins::list_native_plugins(&paths))
         .await
         .map_err(|e| format!("读取原生扩展失败: {e}"))
-}
-
-#[tauri::command]
-pub async fn discover_local_plugins(
-    state: State<'_, AppState>,
-) -> Result<Vec<LocalPluginPackage>, String> {
-    let paths = state.paths.clone();
-    tokio::task::spawn_blocking(move || plugins::discover_local_plugins(&paths, None))
-        .await
-        .map_err(|e| format!("扫描本地插件目录失败: {e}"))
-}
-
-#[tauri::command]
-pub async fn list_bundled_packages(
-    state: State<'_, AppState>,
-) -> Result<Vec<BundledPackageInfo>, String> {
-    let paths = state.paths.clone();
-    tokio::task::spawn_blocking(move || plugins::list_bundled_packages(&paths))
-        .await
-        .map_err(|e| format!("扫描内置插件包失败: {e}"))
 }
 
 #[tauri::command]
@@ -205,22 +184,6 @@ pub async fn toggle_plugin(
 }
 
 #[tauri::command]
-pub async fn save_plugin_entry(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    mode: String,
-    payload: PluginPayload,
-) -> Result<PluginConfigEntry, String> {
-    let paths = state.paths.clone();
-    let res =
-        tokio::task::spawn_blocking(move || config::save_plugin_entry(&paths, &mode, payload))
-            .await
-            .map_err(|e| format!("保存插件配置失败: {e}"))??;
-    emit_overview_bg(&app, &state.paths).await;
-    Ok(res)
-}
-
-#[tauri::command]
 pub async fn delete_plugin_entry(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -234,23 +197,6 @@ pub async fn delete_plugin_entry(
     })
     .await
     .map_err(|e| format!("删除插件失败: {e}"))??;
-    emit_overview_bg(&app, &state.paths).await;
-    refresh_marketplace_cache_if_present(&app, &state).await;
-    Ok(res)
-}
-
-#[tauri::command]
-pub async fn delete_local_plugin_dir(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    dir_name: String,
-) -> Result<DeleteLocalDirResult, String> {
-    let paths = state.paths.clone();
-    let res = tokio::task::spawn_blocking(move || {
-        plugins::delete_local_plugin_dir(&paths, &dir_name)
-    })
-    .await
-    .map_err(|e| format!("删除本地插件目录失败: {e}"))??;
     emit_overview_bg(&app, &state.paths).await;
     refresh_marketplace_cache_if_present(&app, &state).await;
     Ok(res)
@@ -318,48 +264,6 @@ pub async fn detect_system_proxy() -> Result<SystemProxyDetection, String> {
 }
 
 #[tauri::command]
-pub async fn auto_detect_and_save_proxy(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<AutoProxyResult, String> {
-    let detection = detector::detect_system_proxy().await;
-    if detection.detected {
-        let proxy_input = ProxyConfig {
-            enabled: true,
-            http_proxy: detection.http_proxy.clone(),
-            https_proxy: detection.https_proxy.clone(),
-            all_proxy: detection.all_proxy.clone(),
-            no_proxy: if detection.no_proxy.trim().is_empty() {
-                crate::models::DEFAULT_NO_PROXY.to_string()
-            } else {
-                detection.no_proxy.clone()
-            },
-            electron_proxy_server: detection.electron_proxy_server.clone(),
-        };
-        let paths = state.paths.clone();
-        let saved_proxy =
-            tokio::task::spawn_blocking(move || config::save_proxy_config(&paths, proxy_input))
-                .await
-                .map_err(|e| format!("保存代理配置失败: {e}"))??;
-        emit_overview_bg(&app, &state.paths).await;
-        return Ok(AutoProxyResult {
-            detected: true,
-            saved: true,
-            detection,
-            proxy: saved_proxy,
-        });
-    }
-
-    let cfg = config::load_config(&state.paths).unwrap_or_default();
-    Ok(AutoProxyResult {
-        detected: false,
-        saved: false,
-        detection,
-        proxy: cfg.proxy,
-    })
-}
-
-#[tauri::command]
 pub async fn save_proxy_config(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -396,18 +300,39 @@ pub async fn save_ui_preferences(
     theme: Option<String>,
     minimize_to_tray: Option<bool>,
     language: Option<String>,
+    agy_sidebar_hub_enabled: Option<bool>,
 ) -> Result<UiPreferences, String> {
     let paths = state.paths.clone();
     let has_lang_change = language.is_some();
+    let has_hub_change = agy_sidebar_hub_enabled.is_some();
     let saved = tokio::task::spawn_blocking(move || {
-        config::save_ui_preferences(&paths, theme, minimize_to_tray, language)
+        config::save_ui_preferences(
+            &paths,
+            theme,
+            minimize_to_tray,
+            language,
+            agy_sidebar_hub_enabled,
+        )
     })
     .await
     .map_err(|e| format!("{}: {e}", crate::i18n::tr("保存界面偏好失败", "Failed to save UI preferences")))??;
     let is_dark = resolve_theme_is_dark(&saved.theme);
     apply_dwm_titlebar_theme(&window, is_dark);
+    if has_hub_change || has_lang_change {
+        let p_hub = state.paths.clone();
+        let restart_for_lang = has_lang_change && saved.agy_sidebar_hub_enabled.unwrap_or(true);
+        let _ = tokio::task::spawn_blocking(move || {
+            let _ = crate::hub_sync::sync_antigravity_hub_plugin_if_enabled(&p_hub);
+            if restart_for_lang {
+                let _ = crate::hub_sync::stop_hub_processes();
+            }
+        })
+        .await;
+    }
     if has_lang_change {
         update_tray_menu(&app);
+        emit_overview_bg(&app, &state.paths).await;
+    } else if has_hub_change {
         emit_overview_bg(&app, &state.paths).await;
     }
     Ok(saved)
@@ -871,6 +796,51 @@ pub async fn fetch_remote_marketplace(
     Ok(refresh_remote_marketplace(&app, &state, force.unwrap_or(false)).await)
 }
 
+#[tauri::command]
+pub async fn fetch_mcp_marketplace(
+    state: State<'_, AppState>,
+    force: Option<bool>,
+) -> Result<crate::models::McpMarketplaceResult, String> {
+    Ok(crate::mcp_marketplace::fetch_mcp_marketplace(&state.paths, force.unwrap_or(false)).await)
+}
+
+#[tauri::command]
+pub async fn install_marketplace_mcp(
+    state: State<'_, AppState>,
+    payload: crate::models::InstallMcpServerPayload,
+) -> Result<McpOverview, String> {
+    let paths = state.paths.clone();
+    tokio::task::spawn_blocking(move || crate::mcp_marketplace::install_marketplace_mcp(&paths, payload))
+        .await
+        .map_err(|e| format!("安装 MCP 服务失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn fetch_skill_marketplace(
+    state: State<'_, AppState>,
+    force: Option<bool>,
+) -> Result<crate::models::SkillMarketplaceResult, String> {
+    Ok(crate::skill_marketplace::fetch_skill_marketplace(&state.paths, force.unwrap_or(false)).await)
+}
+
+#[tauri::command]
+pub async fn install_marketplace_skill(
+    state: State<'_, AppState>,
+    payload: crate::models::InstallSkillPayload,
+) -> Result<Vec<SkillInfo>, String> {
+    crate::skill_marketplace::install_marketplace_skill(&state.paths, payload).await
+}
+
+#[tauri::command]
+pub async fn get_customization_context_budget(
+    state: State<'_, AppState>,
+) -> Result<crate::models::CustomizationContextBudget, String> {
+    let paths = state.paths.clone();
+    tokio::task::spawn_blocking(move || agy_config::get_customization_context_budget(&paths))
+        .await
+        .map_err(|e| format!("读取扩展上下文占用失败: {e}"))
+}
+
 async fn refresh_remote_marketplace(
     app: &AppHandle,
     state: &AppState,
@@ -904,47 +874,18 @@ pub async fn install_remote_plugin(
     allow_low_risk: Option<bool>,
 ) -> Result<InstallPackageResult, String> {
     let (allow_official_high_risk, expected_size) = {
-        let is_official = install_source
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("official")
-            == "official";
         let guard = state.marketplace_cache.lock().await;
-        let expected_sha = sha256.as_deref().unwrap_or("").trim();
-        let cached_size = guard.as_ref().and_then(|snap| {
-            snap.plugins
-                .iter()
-                .find(|item| {
-                    item.id.eq_ignore_ascii_case(plugin_id.trim())
-                        && item.download_url == download_url.trim()
-                })
-                .map(|item| item.size)
-                .filter(|&sz| sz > 0)
-        });
-        let official_ok = if !is_official {
-            false
-        } else {
-            guard.as_ref().is_some_and(|snap| {
-                snap.plugins.iter().any(|item| {
-                    (item.tier.is_empty() || item.tier == "official")
-                        && item.id.eq_ignore_ascii_case(plugin_id.trim())
-                        && item.download_url == download_url.trim()
-                        && !item.sha256.is_empty()
-                        && (expected_sha.is_empty() || item.sha256.eq_ignore_ascii_case(expected_sha))
-                })
-            })
-        };
-        (official_ok, cached_size)
+        marketplace::resolve_cached_remote_install_policy(
+            guard.as_ref(),
+            &plugin_id,
+            &download_url,
+            sha256.as_deref(),
+            install_source.as_deref(),
+        )
     };
-    let cancel_key = plugin_id.trim().to_ascii_lowercase();
-    let cancel_token = Arc::new(marketplace::DownloadCancelToken::new());
-    {
-        let mut guard = state.remote_install_cancels.lock().await;
-        if let Some(prev) = guard.insert(cancel_key.clone(), Arc::clone(&cancel_token)) {
-            prev.cancel();
-        }
-    }
+    let (cancel_key, cancel_token) =
+        marketplace::register_remote_install_cancel(&state.remote_install_cancels, &plugin_id)
+            .await;
 
     let app_for_progress = app.clone();
     let progress_cb: std::sync::Arc<dyn Fn(crate::models::RemoteInstallProgress) + Send + Sync> =
@@ -966,15 +907,12 @@ pub async fn install_remote_plugin(
     )
     .await;
 
-    {
-        let mut guard = state.remote_install_cancels.lock().await;
-        if guard
-            .get(&cancel_key)
-            .is_some_and(|existing| Arc::ptr_eq(existing, &cancel_token))
-        {
-            guard.remove(&cancel_key);
-        }
-    }
+    marketplace::unregister_remote_install_cancel(
+        &state.remote_install_cancels,
+        &cancel_key,
+        &cancel_token,
+    )
+    .await;
 
     let res = res?;
     emit_overview_bg(&app, &state.paths).await;
@@ -987,73 +925,12 @@ pub async fn cancel_remote_plugin_install(
     state: State<'_, AppState>,
     plugin_id: String,
 ) -> Result<bool, String> {
-    let key = plugin_id.trim().to_ascii_lowercase();
-    let token = {
-        let guard = state.remote_install_cancels.lock().await;
-        guard.get(&key).cloned()
-    };
-    if let Some(token) = token {
-        token.cancel();
-        let paths = state.paths.clone();
-        let clean_id = plugin_id.trim().to_string();
-        let _ = tokio::task::spawn_blocking(move || {
-            marketplace::cleanup_plugin_staging_dirs(&paths, &clean_id);
-        })
-        .await;
-        Ok(true)
-    } else {
-        Ok(false)
-    }
-}
-
-#[tauri::command]
-pub async fn add_custom_marketplace_repo(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    repo_input: String,
-    label: Option<String>,
-) -> Result<Vec<CustomMarketplaceRepo>, String> {
-    let paths = state.paths.clone();
-    let res = tokio::task::spawn_blocking(move || {
-        marketplace::add_custom_marketplace_repo(&paths, &repo_input, label)
-    })
-    .await
-    .map_err(|e| format!("添加私人仓库失败: {e}"))??;
-    refresh_remote_marketplace(&app, &state, true).await;
-    Ok(res)
-}
-
-#[tauri::command]
-pub async fn remove_custom_marketplace_repo(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    repo: String,
-) -> Result<Vec<CustomMarketplaceRepo>, String> {
-    let paths = state.paths.clone();
-    let res = tokio::task::spawn_blocking(move || {
-        marketplace::remove_custom_marketplace_repo(&paths, &repo)
-    })
-    .await
-    .map_err(|e| format!("移除私人仓库失败: {e}"))??;
-    refresh_remote_marketplace(&app, &state, true).await;
-    Ok(res)
-}
-
-#[tauri::command]
-pub async fn toggle_custom_marketplace_repo(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    repo: String,
-    enabled: bool,
-) -> Result<Vec<CustomMarketplaceRepo>, String> {
-    let paths = state.paths.clone();
-    let res = tokio::task::spawn_blocking(move || {
-        marketplace::toggle_custom_marketplace_repo(&paths, &repo, enabled)
-    })
-    .await
-    .map_err(|e| format!("切换私人仓库状态失败: {e}"))??;
-    refresh_remote_marketplace(&app, &state, true).await;
-    Ok(res)
+    Ok(marketplace::cancel_remote_install_with_cleanup(
+        &state.paths,
+        &state.remote_install_cancels,
+        &plugin_id,
+    )
+    .await)
 }
 
 #[tauri::command]
@@ -1202,8 +1079,11 @@ pub async fn stop_mcp_server_process(
 }
 
 #[tauri::command]
-pub async fn check_mcp_endpoint(url: String) -> Result<McpEndpointProbe, String> {
-    agy_config::check_mcp_endpoint(&url).await
+pub async fn check_mcp_endpoint(
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<McpEndpointProbe, String> {
+    agy_config::check_mcp_endpoint(&state.paths, &url).await
 }
 
 #[tauri::command]

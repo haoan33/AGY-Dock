@@ -31,6 +31,7 @@ export interface UiPreferences {
   language?: LanguageMode;
   shortcutsInitialized?: boolean;
   autoCreateShortcutsOnStartup?: boolean;
+  agySidebarHubEnabled?: boolean;
 }
 
 export interface PluginConfigEntry {
@@ -40,6 +41,7 @@ export interface PluginConfigEntry {
   author?: string;
   homepage?: string;
   description: string;
+  categories?: string[];
   enabled: boolean;
   autoAttach: boolean;
   type: PluginType;
@@ -83,6 +85,7 @@ export interface PluginRuntimeStatus {
   author: string;
   homepage?: string | null;
   description: string;
+  categories?: string[];
   enabled: boolean;
   autoAttach: boolean;
   type: PluginType;
@@ -108,6 +111,7 @@ export interface PluginSettingsPageData {
   pluginId: string;
   hasSettings: boolean;
   settingsEntry?: string | null;
+  settingsFrameUrl?: string | null;
   html: string;
   settings: Record<string, unknown>;
   running: boolean;
@@ -284,31 +288,9 @@ export interface ProjectRulesOverview {
   projects: DiscoveredProject[];
 }
 
-export interface LocalPluginPackage {
-  dir: string;
-  path: string;
-  installedId: string;
-  displayName: string;
-  desc: string;
-  version: string;
-  author?: string;
-}
-
-export interface BundledPackageInfo {
-  filename: string;
-  path: string;
-  id: string;
-  name: string;
-  version: string;
-  author?: string;
-  description: string;
-  type: PluginType;
-  installed: boolean;
-  installedVersion: string;
-}
-
 export type RemotePluginStatus = "new" | "available" | "update-available" | "installed";
-export type MarketplaceTier = "official" | "third-party" | "custom";
+export type MarketplaceTier = "official" | "third-party";
+export type MarketplaceItemKind = "plugin" | "skill" | "mcp";
 export type SecurityRiskLevel = "none" | "low" | "high";
 
 export interface SecurityFinding {
@@ -329,18 +311,15 @@ export interface SecurityScanReport {
   scannedFiles: number;
 }
 
-export interface CustomMarketplaceRepo {
-  repo: string;
-  label: string;
-  enabled: boolean;
-}
-
 export interface RemotePluginInfo {
   id: string;
   name: string;
   version: string;
   author: string;
   description: string;
+  categories?: string[];
+  kind?: MarketplaceItemKind | string;
+  stars?: number;
   type: PluginType;
   downloadUrl: string;
   homepage: string;
@@ -375,7 +354,6 @@ export interface RemoteMarketplaceResult {
   uninstalledCount: number;
   officialCount: number;
   thirdPartyCount: number;
-  customRepos: CustomMarketplaceRepo[];
   message: string;
   checkedAt: string;
 }
@@ -402,28 +380,6 @@ export interface ThirdPartyPreflightResult {
   scanReport: SecurityScanReport;
   officialIssueUrl: string;
   thirdPartyIssueUrl: string;
-}
-
-export interface PluginPayload {
-  id: string;
-  name: string;
-  version: string;
-  author?: string;
-  homepage?: string;
-  description: string;
-  type: PluginType;
-  command: string;
-  launchArgs: string[];
-  attachArgs: string[];
-  stopArgs: string[];
-  healthUrl: string;
-  processMatch: string;
-  enabled: boolean;
-  autoAttach: boolean;
-  hasSettings?: boolean;
-  settingsEntry?: string;
-  installSource?: string;
-  upstreamRepo?: string;
 }
 
 export interface InstallPackageResult {
@@ -480,13 +436,6 @@ export interface SystemProxyDetection {
   electronProxyServer: string;
 }
 
-export interface AutoProxyResult {
-  detected: boolean;
-  saved: boolean;
-  detection: SystemProxyDetection;
-  proxy: ProxyConfig;
-}
-
 export interface LogTailResult {
   id: string;
   path: string;
@@ -505,13 +454,6 @@ export interface DeletePluginResult {
   filesDeleted?: boolean;
   deletedDir?: string;
   fileDeleteError?: string;
-}
-
-export interface DeleteLocalDirResult {
-  dir: string;
-  path: string;
-  deleted: boolean;
-  unregisteredIds: string[];
 }
 
 export interface ShortcutResult {
@@ -747,11 +689,141 @@ export interface TokenUsageSnapshot {
   scannedAtMs: number;
 }
 
+export interface McpMarketplaceEnvHint {
+  name: string;
+  description: string;
+  required: boolean;
+  secret: boolean;
+  defaultValue: string;
+}
+
+export interface McpMarketplaceHeaderHint {
+  name: string;
+  description: string;
+  required: boolean;
+  secret: boolean;
+  valueTemplate: string;
+}
+
+export interface McpCatalogServer {
+  id: string;
+  serverKey: string;
+  name: string;
+  nameZh: string;
+  description: string;
+  descriptionZh: string;
+  author: string;
+  version: string;
+  stars: number;
+  iconUrl?: string;
+  homepage: string;
+  repositoryUrl: string;
+  license: string;
+  updatedAt: string;
+  tier: "official" | "third-party" | string;
+  categories: string[];
+  transport: "http" | "stdio" | "both" | string;
+  runtimeHint: string;
+  requiresAuth: boolean;
+  command: string;
+  args: string[];
+  envVars: McpMarketplaceEnvHint[];
+  remoteUrl: string;
+  remoteHeaders: McpMarketplaceHeaderHint[];
+  installed: boolean;
+  installedKey: string;
+  installedConfigPath?: string;
+  canUninstall?: boolean;
+}
+
+export interface McpMarketplaceResult {
+  status: "ok" | "error" | string;
+  source: string;
+  registryUrl: string;
+  updatedAt: string;
+  totalCount: number;
+  officialCount: number;
+  thirdPartyCount: number;
+  servers: McpCatalogServer[];
+  message: string;
+  checkedAt: string;
+}
+
+export interface InstallMcpServerPayload {
+  serverKey: string;
+  transport: "http" | "stdio";
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  remoteUrl?: string;
+  headers?: Record<string, string>;
+}
+
+export interface SkillCatalogItem {
+  id: string;
+  dirName: string;
+  name: string;
+  nameZh: string;
+  description: string;
+  descriptionZh: string;
+  author: string;
+  repo: string;
+  branch: string;
+  repoPath: string;
+  homepage: string;
+  stars: number;
+  iconUrl?: string;
+  license: string;
+  updatedAt: string;
+  tier: "official" | "third-party" | string;
+  categories: string[];
+  hasScripts: boolean;
+  readyToUse: boolean;
+  fileCount: number;
+  files: string[];
+  installed: boolean;
+  installedDir: string;
+  installedPath?: string;
+  canUninstall?: boolean;
+}
+
+export interface SkillMarketplaceResult {
+  status: "ok" | "error" | string;
+  source: string;
+  updatedAt: string;
+  totalCount: number;
+  officialCount: number;
+  thirdPartyCount: number;
+  skills: SkillCatalogItem[];
+  message: string;
+  checkedAt: string;
+}
+
+export interface InstallSkillPayload {
+  dirName: string;
+  repo: string;
+  branch: string;
+  repoPath: string;
+  files: string[];
+}
+
+export interface CustomizationContextBudget {
+  budgetTokens: number;
+  totalTokens: number;
+  remainingTokens: number;
+  overflowTokens: number;
+  overBudget: boolean;
+  skillsTokens: number;
+  skillsCount: number;
+  subagentsTokens: number;
+  subagentsCount: number;
+  mcpTokens: number;
+  mcpCount: number;
+}
+
 export const TAURI_COMMANDS = {
   GET_OVERVIEW: "get_overview",
   LIST_NATIVE_PLUGINS: "list_native_plugins",
-  DISCOVER_LOCAL_PLUGINS: "discover_local_plugins",
-  LIST_BUNDLED_PACKAGES: "list_bundled_packages",
   LAUNCH_ANTIGRAVITY_AND_ATTACH: "launch_antigravity_and_attach",
   ATTACH_ENABLED_PLUGINS: "attach_enabled_plugins",
   START_PLUGIN: "start_plugin",
@@ -759,25 +831,29 @@ export const TAURI_COMMANDS = {
   RESTART_PLUGIN: "restart_plugin",
   STOP_ALL_PLUGINS: "stop_all_plugins",
   TOGGLE_PLUGIN: "toggle_plugin",
-  SAVE_PLUGIN_ENTRY: "save_plugin_entry",
   DELETE_PLUGIN_ENTRY: "delete_plugin_entry",
-  DELETE_LOCAL_PLUGIN_DIR: "delete_local_plugin_dir",
   INSTALL_PLUGIN_PACKAGE: "install_plugin_package",
   SCAN_LOCAL_PLUGIN_PACKAGE: "scan_local_plugin_package",
+  STAGE_DROPPED_PACKAGE_BEGIN: "stage_dropped_package_begin",
+  STAGE_DROPPED_PACKAGE_CHUNK: "stage_dropped_package_chunk",
+  SCAN_STAGED_PLUGIN_PACKAGE: "scan_staged_plugin_package",
+  INSTALL_STAGED_PLUGIN_PACKAGE: "install_staged_plugin_package",
+  DISCARD_STAGED_PLUGIN_PACKAGE: "discard_staged_plugin_package",
   FETCH_REMOTE_MARKETPLACE: "fetch_remote_marketplace",
+  FETCH_MCP_MARKETPLACE: "fetch_mcp_marketplace",
+  INSTALL_MARKETPLACE_MCP: "install_marketplace_mcp",
+  FETCH_SKILL_MARKETPLACE: "fetch_skill_marketplace",
+  INSTALL_MARKETPLACE_SKILL: "install_marketplace_skill",
+  GET_CUSTOMIZATION_CONTEXT_BUDGET: "get_customization_context_budget",
   INSTALL_REMOTE_PLUGIN: "install_remote_plugin",
   CANCEL_REMOTE_PLUGIN_INSTALL: "cancel_remote_plugin_install",
   MARK_MARKETPLACE_SEEN: "mark_marketplace_seen",
-  ADD_CUSTOM_MARKETPLACE_REPO: "add_custom_marketplace_repo",
-  REMOVE_CUSTOM_MARKETPLACE_REPO: "remove_custom_marketplace_repo",
-  TOGGLE_CUSTOM_MARKETPLACE_REPO: "toggle_custom_marketplace_repo",
   PREFLIGHT_THIRD_PARTY_SUBMISSION: "preflight_third_party_submission",
   LOAD_PLUGIN_SETTINGS_PAGE: "load_plugin_settings_page",
   SAVE_PLUGIN_SETTINGS: "save_plugin_settings",
   DETECT_ANTIGRAVITY: "detect_antigravity",
   SAVE_ANTIGRAVITY_EXE: "save_antigravity_exe",
   DETECT_SYSTEM_PROXY: "detect_system_proxy",
-  AUTO_DETECT_AND_SAVE_PROXY: "auto_detect_and_save_proxy",
   SAVE_PROXY_CONFIG: "save_proxy_config",
   SAVE_LIFECYCLE_CONFIG: "save_lifecycle_config",
   SAVE_UI_PREFERENCES: "save_ui_preferences",
@@ -821,6 +897,9 @@ export const TAURI_COMMANDS = {
   GET_ACCOUNT_QUOTA: "get_account_quota",
   REMOVE_CACHED_QUOTA_ACCOUNT: "remove_cached_quota_account",
   GET_TOKEN_USAGE: "get_token_usage",
+  OPEN_AGY_DOCK_DESKTOP: "open_agy_dock_desktop",
+  RELAUNCH_ANTIGRAVITY_PLUGIN_MODE: "relaunch_antigravity_plugin_mode",
+  GET_REMOTE_INSTALL_PROGRESS: "get_remote_install_progress",
 } as const;
 
 export const TAURI_EVENTS = {

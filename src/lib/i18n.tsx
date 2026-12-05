@@ -56,14 +56,6 @@ let activeResolvedLang: ResolvedLanguage = (() => {
   return detectBrowserLanguage();
 })();
 
-export function getActiveLang(): ResolvedLanguage {
-  return activeResolvedLang;
-}
-
-export function isEnglishActive(): boolean {
-  return activeResolvedLang === "en";
-}
-
 export function tr(zh: string, en: string): string {
   return activeResolvedLang === "en" ? en : zh;
 }

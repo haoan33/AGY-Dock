@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readManifestFromZipBuffer, scanZipBuffer } from './scan-plugin.mjs';
+import { normalizePluginCategories } from './process-plugin-submission.mjs';
 
 const MAX_PLUGIN_ARCHIVE_BYTES = 100 * 1024 * 1024;
 
@@ -265,6 +266,7 @@ export async function syncCatalogPlugins(plugins, options = {}) {
 
       const { candidate, zipBuf, manifest } = resolved;
       const scanReport = scanZipBuffer(zipBuf);
+      const manifestCategories = normalizePluginCategories(manifest);
       const nextEntry = {
         ...item,
         version: candidate.version,
@@ -274,6 +276,7 @@ export async function syncCatalogPlugins(plugins, options = {}) {
         releaseTag: candidate.tagName,
         changelog: candidate.changelog,
         ...(candidate.publishedAt ? { publishedAt: candidate.publishedAt } : {}),
+        ...(manifestCategories.length > 0 ? { categories: manifestCategories } : {}),
         ...(manifest?.type ? { type: String(manifest.type).trim() } : {}),
         riskLevel: scanReport.riskLevel,
         riskFindings: scanReport.findings,

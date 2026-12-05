@@ -26,7 +26,8 @@ import {
   sanitizePlainText,
 } from "../lib/format";
 import { localizeSecurityFinding, useI18n } from "../lib/i18n";
-import { ipc, isTauriRuntime } from "../lib/ipc";
+import { hasBackendRuntime, ipc } from "../lib/ipc";
+import { getPluginCategoryLabel, normalizePluginCategories } from "../lib/pluginCategories";
 import type {
   PluginRuntimeStatus,
   PluginSettingsPageData,
@@ -438,7 +439,7 @@ export function ExternalPluginDetailPage({
       setLoadingSettings(false);
       return;
     }
-    if (!isTauriRuntime()) {
+    if (!hasBackendRuntime()) {
       setLoadingSettings(false);
       return;
     }
@@ -601,6 +602,7 @@ export function ExternalPluginDetailPage({
 
   const composedSrcDoc = useMemo(() => {
     if (!plugin || !settingsData?.hasSettings || !settingsData.html.trim()) return "";
+    if (settingsData.settingsFrameUrl) return "";
     return composePluginSettingsSrcDoc(
       settingsData.html,
       plugin,
@@ -609,7 +611,15 @@ export function ExternalPluginDetailPage({
     );
     // Re-compose only when HTML or plugin identity/version changes; theme & settings updates go via postMessage
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settingsData?.hasSettings, settingsData?.html, pluginId, pluginVersion]);
+  }, [settingsData?.hasSettings, settingsData?.html, settingsData?.settingsFrameUrl, pluginId, pluginVersion]);
+
+  const settingsFrameSrc = useMemo(() => {
+    const base = settingsData?.settingsFrameUrl?.trim();
+    if (!base) return "";
+    const sep = base.includes("?") ? "&" : "?";
+    return `${base}${sep}theme=${initialThemeRef.current ? "dark" : "light"}&lang=${encodeURIComponent(lang)}`;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsData?.settingsFrameUrl, pluginId, pluginVersion]);
 
   const isInstalled = Boolean(plugin);
   const displayName = plugin
@@ -663,25 +673,20 @@ export function ExternalPluginDetailPage({
     : "-";
   const effectiveTab: DetailSectionKey = supportsSettings ? activeTab : "detail";
 
-  const hasOfficialHighRisk =
-    remoteRelease?.tier === "official" && remoteRelease.riskLevel === "high";
   const hasLowRisk =
-    remoteRelease?.riskLevel === "low" && (remoteRelease.riskFindings?.length ?? 0) > 0;
+    remoteRelease?.tier !== "official" &&
+    remoteRelease?.riskLevel === "low" &&
+    (remoteRelease.riskFindings?.length ?? 0) > 0;
   const marketTierLabel = remoteRelease
-    ? remoteRelease.tier === "custom"
+    ? remoteRelease.tier === "third-party"
       ? t(
-          `私人仓库${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
-          `Private Repo${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
+          `第三方市场${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
+          `Third-Party Market${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
         )
-      : remoteRelease.tier === "third-party"
-        ? t(
-            `第三方市场${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
-            `Third-Party Market${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
-          )
-        : t(
-            `官方认证市场${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
-            `Official Verified Market${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
-          )
+      : t(
+          `官方认证市场${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
+          `Official Verified Market${remoteRelease.sourceRepo ? ` (${remoteRelease.sourceRepo})` : ""}`,
+        )
     : "";
   const publishedAtText = formatPublishedAt(remoteRelease?.publishedAt);
   const resolvedBackLabel = backLabel || t("返回我的插件", "Back to Plugins");
@@ -760,9 +765,6 @@ export function ExternalPluginDetailPage({
                   {formatVersionText(remoteRelease.version)}
                 </span>
               )}
-              {hasOfficialHighRisk && (
-                <StatusPill tone="warn">{t("官方人工复核放行", "Official Reviewed")}</StatusPill>
-              )}
               {hasLowRisk && (
                 <StatusPill tone="warn">{t("低危敏感提醒", "Low Risk Notice")}</StatusPill>
               )}
@@ -827,11 +829,7 @@ export function ExternalPluginDetailPage({
                   onUpdateRemote &&
                   (remoteRelease.hasUpdate || Boolean(installProgress)) && (
                     <InstallProgressButton
-                      label={
-                        remoteRelease.hasUpdate
-                          ? t("更新", "Update")
-                          : t("重装", "Reinstall")
-                      }
+                      label={t("更新", "Update")}
                       title={
                         remoteRelease.hasUpdate
                           ? t(
@@ -924,7 +922,7 @@ export function ExternalPluginDetailPage({
               effectiveTab === "settings" ? "flex shrink-0 flex-col" : "hidden"
             }
           >
-            {loadingSettings && !composedSrcDoc ? (
+            {loadingSettings && !composedSrcDoc && !settingsFrameSrc ? (
               <div className="agy-inset flex min-h-[220px] items-center justify-center gap-2 p-6 text-[13px] text-[var(--text-muted)]">
                 <RefreshCw className="h-4 w-4 animate-spin text-[var(--accent)]" />
                 <span>{t("正在加载插件设置界面...", "Loading plugin settings...")}</span>
@@ -944,15 +942,27 @@ export function ExternalPluginDetailPage({
               </div>
             ) : (
               <div className="agy-inset p-3.5">
-                <iframe
-                  ref={iframeRef}
-                  title={t(`${plugin.name || plugin.id} 设置页`, `${plugin.name || plugin.id} settings`)}
-                  sandbox="allow-scripts"
-                  scrolling="no"
-                  srcDoc={composedSrcDoc}
-                  style={{ height: `${iframeHeight}px` }}
-                  className="block w-full border-0 bg-transparent"
-                />
+                {settingsFrameSrc ? (
+                  <iframe
+                    ref={iframeRef}
+                    title={t(`${plugin.name || plugin.id} 设置页`, `${plugin.name || plugin.id} settings`)}
+                    sandbox="allow-scripts"
+                    scrolling="no"
+                    src={settingsFrameSrc}
+                    style={{ height: `${iframeHeight}px` }}
+                    className="block w-full border-0 bg-transparent"
+                  />
+                ) : (
+                  <iframe
+                    ref={iframeRef}
+                    title={t(`${plugin.name || plugin.id} 设置页`, `${plugin.name || plugin.id} settings`)}
+                    sandbox="allow-scripts"
+                    scrolling="no"
+                    srcDoc={composedSrcDoc}
+                    style={{ height: `${iframeHeight}px` }}
+                    className="block w-full border-0 bg-transparent"
+                  />
+                )}
               </div>
             )}
           </div>
@@ -984,7 +994,7 @@ export function ExternalPluginDetailPage({
               )}
 
               {remoteRelease &&
-                (hasOfficialHighRisk || hasLowRisk) &&
+                hasLowRisk &&
                 (remoteRelease.riskFindings?.length ?? 0) > 0 && (
                   <section
                     className="rounded-xl border border-[var(--border-hairline)] px-4 py-3 text-[12.5px]"
@@ -993,15 +1003,10 @@ export function ExternalPluginDetailPage({
                     <div className="flex items-center gap-2 font-semibold text-[var(--warn)]">
                       <AlertTriangle className="h-4 w-4 shrink-0" />
                       <span>
-                        {hasOfficialHighRisk
-                          ? t(
-                              "安全说明（已通过官方人工复核放行）：",
-                              "Security Notice (Manually Reviewed & Approved):",
-                            )
-                          : t(
-                              "自动筛查提醒（低危敏感行为）：",
-                              "Automated Scan Notices (Low-Risk Behaviors):",
-                            )}
+                        {t(
+                          "自动筛查提醒（低危敏感行为）：",
+                          "Automated Scan Notices (Low-Risk Behaviors):",
+                        )}
                       </span>
                     </div>
                     <ul className="mt-2 space-y-1 text-[12px] text-[var(--text-primary)]">
@@ -1044,6 +1049,32 @@ export function ExternalPluginDetailPage({
                   <SpecRow label={t("插件 ID", "Plugin ID")} value={plugin.id} mono />
                   <SpecRow label={t("作者", "Author")} value={plugin.author?.trim() || t("未填写", "Unspecified")} />
                   <SpecRow label={t("当前版本", "Version")} value={formatVersionText(plugin.version)} mono />
+                  {(() => {
+                    const cats = normalizePluginCategories(
+                      plugin.categories?.length ? plugin.categories : remoteRelease?.categories,
+                    );
+                    if (cats.length === 0) return null;
+                    return (
+                      <div className="grid grid-cols-[96px_1fr] items-start gap-4 text-[13px]">
+                        <span className="font-medium text-[var(--text-muted)]">
+                          {t("插件分类", "Categories")}
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {cats.map((code) => (
+                            <span
+                              key={code}
+                              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--text-primary)]"
+                            >
+                              <span>{getPluginCategoryLabel(code, isEn)}</span>
+                              <span className="font-mono-code text-[10px] text-[var(--text-faint)]">
+                                {code}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <SpecRow label={t("运行类型", "Runtime Type")} value={plugin.type || "custom-cdp"} mono />
                   {plugin.installSource && (
                     <SpecRow label={t("安装来源", "Source")} value={plugin.installSource} mono />
@@ -1075,6 +1106,30 @@ export function ExternalPluginDetailPage({
                     value={formatVersionText(remoteRelease.version)}
                     mono
                   />
+                  {(() => {
+                    const cats = normalizePluginCategories(remoteRelease.categories);
+                    if (cats.length === 0) return null;
+                    return (
+                      <div className="grid grid-cols-[96px_1fr] items-start gap-4 text-[13px]">
+                        <span className="font-medium text-[var(--text-muted)]">
+                          {t("插件分类", "Categories")}
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {cats.map((code) => (
+                            <span
+                              key={code}
+                              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--text-primary)]"
+                            >
+                              <span>{getPluginCategoryLabel(code, isEn)}</span>
+                              <span className="font-mono-code text-[10px] text-[var(--text-faint)]">
+                                {code}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <SpecRow
                     label={t("运行类型", "Runtime Type")}
                     value={remoteRelease.type || "custom-cdp"}

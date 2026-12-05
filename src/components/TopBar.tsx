@@ -25,7 +25,6 @@ interface TopBarProps {
   activeNav: NavTabId;
   onSelectTab: (tab: NavTabId) => void;
   externalCount: number;
-  marketCount?: number;
   marketBadgeCount?: number;
   isStatusPage: boolean;
   isBusyAction?: boolean;
@@ -38,7 +37,6 @@ export function TopBar({
   activeNav,
   onSelectTab,
   externalCount,
-  marketCount,
   marketBadgeCount = 0,
   isStatusPage,
   isBusyAction = false,
@@ -57,7 +55,7 @@ export function TopBar({
   const tabs: NavTabItem[] = [
     { id: "status", label: t("运行状态", "Status") },
     { id: "external", label: t("我的插件", "Plugins"), count: externalCount },
-    { id: "market", label: t("插件市场", "Market"), count: marketCount, badge: marketBadgeCount },
+    { id: "market", label: t("插件市场", "Market"), badge: marketBadgeCount },
     { id: "native", label: t("原生管理", "Native") },
     { id: "storage", label: t("存储管理", "Storage") },
     { id: "logs", label: t("日志", "Logs") },
@@ -115,7 +113,7 @@ export function TopBar({
                 )}
                 {typeof tab.badge === "number" && tab.badge > 0 && (
                   <span
-                    title={t(`${tab.badge} 项新插件或版本更新`, `${tab.badge} new plugin(s) or update(s)`)}
+                    title={t(`${tab.badge} 个插件可更新`, `${tab.badge} plugin update(s) available`)}
                     className="relative z-10 rounded-full px-1.5 py-[1px] text-[10px] leading-tight font-bold tabular-nums text-white"
                     style={{ backgroundColor: "var(--accent)" }}
                   >

@@ -93,6 +93,8 @@ pub struct UiPreferences {
     pub shortcuts_initialized: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_create_shortcuts_on_startup: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agy_sidebar_hub_enabled: Option<bool>,
 }
 
 impl Default for UiPreferences {
@@ -103,6 +105,7 @@ impl Default for UiPreferences {
             language: None,
             shortcuts_initialized: None,
             auto_create_shortcuts_on_startup: None,
+            agy_sidebar_hub_enabled: None,
         }
     }
 }
@@ -120,16 +123,6 @@ pub struct UpdateConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
-pub struct CustomMarketplaceRepo {
-    pub repo: String,
-    #[serde(default)]
-    pub label: String,
-    #[serde(default = "default_true")]
-    pub enabled: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
 pub struct MarketplaceConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
@@ -137,8 +130,6 @@ pub struct MarketplaceConfig {
     pub catalog_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub third_party_catalog_url: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub custom_repos: Vec<CustomMarketplaceRepo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_check_on_startup: Option<bool>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -159,6 +150,8 @@ pub struct PluginConfigEntry {
     pub homepage: Option<String>,
     #[serde(default)]
     pub description: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<String>,
     #[serde(default = "default_true")]
     pub enabled: bool,
     #[serde(default = "default_true")]
@@ -272,6 +265,8 @@ pub struct PluginRuntimeStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub homepage: Option<String>,
     pub description: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<String>,
     pub enabled: bool,
     pub auto_attach: bool,
     #[serde(rename = "type")]
@@ -505,22 +500,6 @@ pub struct LocalPluginPackage {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct BundledPackageInfo {
-    pub filename: String,
-    pub path: String,
-    pub id: String,
-    pub name: String,
-    pub version: String,
-    pub author: String,
-    pub description: String,
-    #[serde(rename = "type")]
-    pub plugin_type: String,
-    pub installed: bool,
-    pub installed_version: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct PluginPayload {
     pub id: String,
     #[serde(default)]
@@ -533,6 +512,8 @@ pub struct PluginPayload {
     pub homepage: String,
     #[serde(default)]
     pub description: String,
+    #[serde(default)]
+    pub categories: Vec<String>,
     #[serde(rename = "type", default = "default_plugin_type")]
     pub plugin_type: String,
     pub command: String,
@@ -594,6 +575,8 @@ pub struct PluginSettingsPageData {
     pub has_settings: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings_entry: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings_frame_url: Option<String>,
     pub html: String,
     pub settings: Value,
     pub running: bool,
@@ -625,6 +608,12 @@ pub struct RemotePluginInfo {
     pub version: String,
     pub author: String,
     pub description: String,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub stars: u64,
     #[serde(rename = "type")]
     pub plugin_type: String,
     pub download_url: String,
@@ -671,8 +660,6 @@ pub struct RemoteMarketplaceResult {
     pub official_count: usize,
     #[serde(default)]
     pub third_party_count: usize,
-    #[serde(default)]
-    pub custom_repos: Vec<CustomMarketplaceRepo>,
     pub message: String,
     pub checked_at: String,
 }
@@ -776,15 +763,6 @@ pub struct SystemProxyDetection {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AutoProxyResult {
-    pub detected: bool,
-    pub saved: bool,
-    pub detection: SystemProxyDetection,
-    pub proxy: ProxyConfig,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct LogTailResult {
     pub id: String,
     pub path: String,
@@ -810,15 +788,6 @@ pub struct DeletePluginResult {
     pub deleted_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_delete_error: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DeleteLocalDirResult {
-    pub dir: String,
-    pub path: String,
-    pub deleted: bool,
-    pub unregistered_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1067,4 +1036,218 @@ pub struct TokenUsageSnapshot {
     pub all_sessions: u64,
     pub total_db_files: usize,
     pub scanned_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct McpEnvHint {
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub required: bool,
+    #[serde(default)]
+    pub secret: bool,
+    #[serde(default)]
+    pub default_value: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct McpHeaderHint {
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub required: bool,
+    #[serde(default)]
+    pub secret: bool,
+    #[serde(default)]
+    pub value_template: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct McpCatalogServer {
+    pub id: String,
+    #[serde(default)]
+    pub server_key: String,
+    pub name: String,
+    #[serde(default)]
+    pub name_zh: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub description_zh: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub stars: u64,
+    #[serde(default)]
+    pub icon_url: String,
+    #[serde(default)]
+    pub homepage: String,
+    #[serde(default)]
+    pub repository_url: String,
+    #[serde(default)]
+    pub license: String,
+    #[serde(default)]
+    pub updated_at: String,
+    #[serde(default)]
+    pub tier: String,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub transport: String,
+    #[serde(default)]
+    pub runtime_hint: String,
+    #[serde(default)]
+    pub requires_auth: bool,
+    #[serde(default)]
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub env_vars: Vec<McpEnvHint>,
+    #[serde(default)]
+    pub remote_url: String,
+    #[serde(default)]
+    pub remote_headers: Vec<McpHeaderHint>,
+    #[serde(default)]
+    pub installed: bool,
+    #[serde(default)]
+    pub installed_key: String,
+    #[serde(default)]
+    pub installed_config_path: String,
+    #[serde(default)]
+    pub can_uninstall: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct McpMarketplaceResult {
+    pub status: String,
+    pub source: String,
+    pub registry_url: String,
+    pub updated_at: String,
+    pub total_count: usize,
+    pub official_count: usize,
+    pub third_party_count: usize,
+    pub servers: Vec<McpCatalogServer>,
+    pub message: String,
+    pub checked_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallMcpServerPayload {
+    pub server_key: String,
+    pub transport: String,
+    #[serde(default)]
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub env: HashMap<String, String>,
+    #[serde(default)]
+    pub remote_url: String,
+    #[serde(default)]
+    pub headers: HashMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillCatalogItem {
+    pub id: String,
+    #[serde(default)]
+    pub dir_name: String,
+    pub name: String,
+    #[serde(default)]
+    pub name_zh: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub description_zh: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub repo: String,
+    #[serde(default)]
+    pub branch: String,
+    #[serde(default)]
+    pub repo_path: String,
+    #[serde(default)]
+    pub homepage: String,
+    #[serde(default)]
+    pub stars: u64,
+    #[serde(default)]
+    pub icon_url: String,
+    #[serde(default)]
+    pub license: String,
+    #[serde(default)]
+    pub updated_at: String,
+    #[serde(default)]
+    pub tier: String,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub has_scripts: bool,
+    #[serde(default)]
+    pub ready_to_use: bool,
+    #[serde(default)]
+    pub file_count: usize,
+    #[serde(default)]
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub installed: bool,
+    #[serde(default)]
+    pub installed_dir: String,
+    #[serde(default)]
+    pub installed_path: String,
+    #[serde(default)]
+    pub can_uninstall: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillMarketplaceResult {
+    pub status: String,
+    pub source: String,
+    pub updated_at: String,
+    pub total_count: usize,
+    pub official_count: usize,
+    pub third_party_count: usize,
+    pub skills: Vec<SkillCatalogItem>,
+    pub message: String,
+    pub checked_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallSkillPayload {
+    pub dir_name: String,
+    pub repo: String,
+    #[serde(default)]
+    pub branch: String,
+    pub repo_path: String,
+    #[serde(default)]
+    pub files: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomizationContextBudget {
+    pub budget_tokens: u64,
+    pub total_tokens: u64,
+    pub remaining_tokens: u64,
+    pub overflow_tokens: u64,
+    pub over_budget: bool,
+    pub skills_tokens: u64,
+    pub skills_count: usize,
+    pub subagents_tokens: u64,
+    pub subagents_count: usize,
+    pub mcp_tokens: u64,
+    pub mcp_count: usize,
 }

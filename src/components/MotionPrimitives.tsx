@@ -76,6 +76,8 @@ export interface SegmentedOption<T extends string> {
   key: T;
   label: string;
   count?: number;
+  badge?: number;
+  badgeTitle?: string;
 }
 
 interface SegmentedControlProps<T extends string> {
@@ -135,6 +137,15 @@ export function SegmentedControl<T extends string>({
                   }`}
                 >
                   {opt.count}
+                </span>
+              )}
+              {typeof opt.badge === "number" && opt.badge > 0 && (
+                <span
+                  title={opt.badgeTitle}
+                  className="relative z-10 rounded-full px-1.5 py-[1px] text-[10px] leading-tight font-bold tabular-nums text-white"
+                  style={{ backgroundColor: "var(--accent)" }}
+                >
+                  {opt.badge > 99 ? "99+" : opt.badge}
                 </span>
               )}
             </button>
@@ -312,217 +323,6 @@ export function HeroStatusBadge({ tone }: HeroStatusBadgeProps) {
           )}
         </motion.svg>
       </AnimatePresence>
-    </div>
-  );
-}
-
-interface TopologyDiagramProps {
-  cdpReady: boolean;
-  port: number | null;
-  mainCount: number;
-  extRunning: number;
-  extTotal: number;
-  natEnabled: number;
-  natTotal: number;
-}
-
-export function TopologyDiagram({
-  cdpReady,
-  port,
-  mainCount,
-  extRunning,
-  extTotal,
-  natEnabled,
-  natTotal,
-}: TopologyDiagramProps) {
-  const { t } = useI18n();
-  const hostActive = cdpReady;
-  const extActive = extRunning > 0;
-  const conduitActive = cdpReady || extActive;
-
-  const hostSub =
-    cdpReady && port
-      ? t(`端口 ${port}`, `Port ${port}`)
-      : mainCount > 0
-        ? t(`${mainCount} 个主窗口`, `${mainCount} window(s)`)
-        : t("未运行", "Not running");
-
-  // SVG coordinate system 540x206 for crisp responsive scaling
-  const hostPathTop = "M 184 103 C 248 103, 248 58, 312 58";
-  const hostPathBot = "M 184 103 C 248 103, 248 148, 312 148";
-
-  return (
-    <div className="agy-inset flex flex-1 items-center justify-center p-2.5">
-      <svg
-        viewBox="0 0 540 206"
-        className="h-full max-h-[224px] w-full select-none"
-        role="img"
-        aria-label={t("Antigravity 运行拓扑架构图", "Antigravity runtime topology diagram")}
-      >
-        <defs>
-          <filter id="agy-soft-glow" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="5" result="blur" />
-            <feComposite in="SourceGraphic" in2="blur" operator="over" />
-          </filter>
-        </defs>
-
-        {/* Top Conduit: Antigravity <-> External Sandbox */}
-        <path
-          d={hostPathTop}
-          fill="none"
-          stroke={conduitActive ? "var(--ok)" : "var(--border-strong)"}
-          strokeOpacity={conduitActive ? 0.25 : 0.7}
-          strokeWidth={conduitActive ? 3.5 : 1.8}
-          strokeDasharray={conduitActive ? undefined : "6 6"}
-        />
-        {conduitActive && (
-          <path
-            d={hostPathTop}
-            fill="none"
-            stroke="var(--ok)"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            className="agy-flow-line"
-          />
-        )}
-
-        {/* Bottom Conduit: Antigravity <-> Native Extensions */}
-        <path
-          d={hostPathBot}
-          fill="none"
-          stroke={natEnabled > 0 && hostActive ? "var(--info)" : "var(--border-strong)"}
-          strokeOpacity={natEnabled > 0 && hostActive ? 0.22 : 0.8}
-          strokeWidth="1.8"
-          strokeDasharray="6 6"
-        />
-        {natEnabled > 0 && hostActive && (
-          <path
-            d={hostPathBot}
-            fill="none"
-            stroke="var(--info)"
-            strokeWidth="1.9"
-            strokeLinecap="round"
-            className="agy-flow-line"
-            style={{ animationDuration: "1.6s" }}
-          />
-        )}
-
-        {/* Left Host Node: Antigravity */}
-        <g>
-          {hostActive && (
-            <rect
-              x="16"
-              y="62"
-              width="168"
-              height="82"
-              rx="14"
-              fill="none"
-              stroke="var(--ok)"
-              strokeOpacity="0.35"
-              strokeWidth="4"
-              className="agy-node-glow"
-            />
-          )}
-          <rect
-            x="18"
-            y="64"
-            width="164"
-            height="78"
-            rx="12"
-            fill="var(--bg-surface)"
-            stroke={hostActive ? "var(--ok)" : "var(--border-strong)"}
-            strokeWidth="1.5"
-          />
-          <circle
-            cx="36"
-            cy="88"
-            r="4"
-            fill={hostActive ? "var(--ok)" : mainCount > 0 ? "var(--warn)" : "var(--text-faint)"}
-          />
-          <text
-            x="102"
-            y="92"
-            textAnchor="middle"
-            fontSize="13.5"
-            fontWeight="700"
-            fill="var(--text-primary)"
-          >
-            Antigravity
-          </text>
-          <text
-            x="100"
-            y="117"
-            textAnchor="middle"
-            fontSize="12"
-            fontWeight="500"
-            fill={hostActive ? "var(--ok)" : "var(--text-muted)"}
-          >
-            {hostSub}
-          </text>
-        </g>
-
-        {/* Top Right Node: External Managed Sandbox */}
-        <g>
-          {extActive && (
-            <rect
-              x="310"
-              y="26"
-              width="212"
-              height="64"
-              rx="14"
-              fill="none"
-              stroke="var(--ok)"
-              strokeOpacity="0.32"
-              strokeWidth="3.5"
-              className="agy-node-glow"
-            />
-          )}
-          <rect
-            x="312"
-            y="28"
-            width="208"
-            height="60"
-            rx="12"
-            fill="var(--bg-surface)"
-            stroke={extActive ? "var(--ok)" : "var(--border-hairline)"}
-            strokeWidth="1.4"
-          />
-          <circle cx="330" cy="58" r="4.5" fill={extActive ? "var(--ok)" : "var(--text-faint)"} />
-          <text x="344" y="53" fontSize="13" fontWeight="600" fill="var(--text-primary)">
-            {t("外部托管沙盒", "External Sandbox")}
-          </text>
-          <text
-            x="344"
-            y="72"
-            fontSize="11.5"
-            fontWeight="500"
-            fill={extActive ? "var(--ok)" : "var(--text-muted)"}
-          >
-            {t(`${extRunning} / ${extTotal} 运行中`, `${extRunning} / ${extTotal} running`)}
-          </text>
-        </g>
-
-        {/* Bottom Right Node: Native Extensions Manifest */}
-        <g>
-          <rect
-            x="312"
-            y="118"
-            width="208"
-            height="60"
-            rx="12"
-            fill="var(--bg-surface)"
-            stroke="var(--border-hairline)"
-            strokeWidth="1.4"
-          />
-          <circle cx="330" cy="148" r="4.5" fill={natEnabled > 0 ? "var(--info)" : "var(--text-faint)"} />
-          <text x="344" y="143" fontSize="13" fontWeight="600" fill="var(--text-primary)">
-            {t("原生扩展清单", "Native Extensions")}
-          </text>
-          <text x="344" y="162" fontSize="11.5" fontWeight="500" fill="var(--text-muted)">
-            {t(`${natEnabled} / ${natTotal} 已启用`, `${natEnabled} / ${natTotal} enabled`)}
-          </text>
-        </g>
-      </svg>
     </div>
   );
 }

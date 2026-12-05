@@ -23,51 +23,6 @@ export function formatVersionText(version: string | null | undefined): string {
   return raw.toLowerCase().startsWith("v") ? raw : `v${raw}`;
 }
 
-export function parseArgsText(text: string): string[] {
-  const stripped = (text || "").trim();
-  if (!stripped) return [];
-  if (stripped.includes("\n")) {
-    return stripped
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
-  }
-  // Windows-friendly shell arg splitting respecting quoted strings
-  const result: string[] = [];
-  let current = "";
-  let quote: '"' | "'" | null = null;
-  for (let i = 0; i < stripped.length; i += 1) {
-    const ch = stripped[i];
-    if (quote) {
-      if (ch === quote) {
-        quote = null;
-      } else {
-        current += ch;
-      }
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (/\s/.test(ch)) {
-      if (current) {
-        result.push(current);
-        current = "";
-      }
-    } else {
-      current += ch;
-    }
-  }
-  if (current) {
-    result.push(current);
-  }
-  return result;
-}
-
-export function validatePluginId(pluginId: string): boolean {
-  const clean = pluginId.trim();
-  if (!/^[a-z0-9][a-z0-9._-]{1,63}$/i.test(clean)) return false;
-  if (clean.endsWith(".") || clean.includes("..")) return false;
-  return true;
-}
-
 export function isCompanionPluginType(pluginType: string | null | undefined): boolean {
   const t = String(pluginType ?? "").trim().toLowerCase();
   return t === "node-companion" || t === "ps-companion" || t === "py-companion" || t === "companion";

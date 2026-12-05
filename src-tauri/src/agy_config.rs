@@ -1,11 +1,11 @@
-use crate::config::{read_text_strip_bom, write_json_atomic};
+use crate::config::{load_config, read_text_strip_bom, write_json_atomic};
 use crate::detector::{
-    calculate_plugin_memory_bytes, classify_antigravity_processes, is_generic_runtime_name,
-    snapshot_processes, ProcessSnapshotItem,
+    apply_outbound_proxy, calculate_plugin_memory_bytes, classify_antigravity_processes,
+    is_generic_runtime_name, snapshot_processes, ProcessSnapshotItem,
 };
 use crate::models::{
-    DiscoveredProject, McpEndpointProbe, McpOverview, McpServerInfo, McpToolInfo,
-    ProjectRulesOverview, RuleFileContent, RuleFileInfo, SkillDetail, SkillInfo,
+    CustomizationContextBudget, DiscoveredProject, McpEndpointProbe, McpOverview, McpServerInfo,
+    McpToolInfo, ProjectRulesOverview, RuleFileContent, RuleFileInfo, SkillDetail, SkillInfo,
 };
 use crate::paths::ManagerPaths;
 use crate::plugins::list_native_plugins;
@@ -98,7 +98,7 @@ pub fn global_mcp_config_path(paths: &ManagerPaths) -> PathBuf {
     gemini_config_dir(paths).join("mcp_config.json")
 }
 
-fn global_skills_dir(paths: &ManagerPaths) -> PathBuf {
+pub fn global_skills_dir(paths: &ManagerPaths) -> PathBuf {
     gemini_config_dir(paths).join("skills")
 }
 
@@ -162,9 +162,13 @@ fn extract_mcp_match_tokens(command: &str, args: &[String]) -> (Vec<String>, Vec
         if !is_short_flag && !is_url_index && !is_generic_word {
             strict_tokens.push(norm.clone());
         }
-        if norm.contains('/') || norm.ends_with(".py") || norm.ends_with(".js") || norm.ends_with(".mjs") || norm.ends_with(".cjs") {
-            fallback_tokens.push(norm);
-        } else if !norm.starts_with('-') && !is_generic_word && norm.len() >= 4 {
+        if norm.contains('/')
+            || norm.ends_with(".py")
+            || norm.ends_with(".js")
+            || norm.ends_with(".mjs")
+            || norm.ends_with(".cjs")
+            || (!norm.starts_with('-') && !is_generic_word && norm.len() >= 4)
+        {
             fallback_tokens.push(norm);
         }
     }
@@ -996,14 +1000,15 @@ pub fn stop_mcp_server_process(
     Ok(get_mcp_overview(paths))
 }
 
-pub async fn check_mcp_endpoint(url: &str) -> Result<McpEndpointProbe, String> {
+pub async fn check_mcp_endpoint(paths: &ManagerPaths, url: &str) -> Result<McpEndpointProbe, String> {
     let parsed = Url::parse(url.trim()).map_err(|_| "无效的 MCP 服务 URL".to_string())?;
     let scheme = parsed.scheme();
     if scheme != "http" && scheme != "https" {
         return Err("仅支持检测 HTTP / HTTPS 协议的远程 MCP 服务".to_string());
     }
-    let client = Client::builder()
-        .timeout(Duration::from_secs(4))
+    let cfg = load_config(paths).ok();
+    let builder = Client::builder().timeout(Duration::from_secs(4));
+    let client = apply_outbound_proxy(builder, cfg.as_ref())
         .build()
         .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))?;
 
@@ -1322,6 +1327,161 @@ pub fn list_skills(paths: &ManagerPaths) -> Vec<SkillInfo> {
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
     out
+}
+
+const CUSTOMIZATION_CONTEXT_BUDGET_TOKENS: u64 = 20_000;
+
+fn estimate_context_tokens(text: &str) -> u64 {
+    let mut ascii_chars: f64 = 0.0;
+    let mut non_ascii_chars: f64 = 0.0;
+    for ch in text.chars() {
+        if ch.is_ascii() {
+            ascii_chars += 1.0;
+        } else {
+            non_ascii_chars += 1.0;
+        }
+    }
+    // Calibrated against Antigravity's Customizations token meter (~3.55 ASCII chars/token, ~1.4 tokens/CJK char)
+    ((ascii_chars / 3.55) + (non_ascii_chars * 1.4)).ceil() as u64
+}
+
+pub fn get_customization_context_budget(paths: &ManagerPaths) -> CustomizationContextBudget {
+    // 1. Active Skills: global + enabled native plugins + built-in
+    let mut skill_seen: HashSet<String> = HashSet::new();
+    let mut skill_list: Vec<SkillInfo> = Vec::new();
+
+    scan_skills_in_root(
+        &global_skills_dir(paths),
+        "global",
+        "Global",
+        None,
+        None,
+        None,
+        true,
+        &mut skill_seen,
+        &mut skill_list,
+    );
+
+    let builtin_skills_dir = gemini_root_dir(paths)
+        .join("antigravity")
+        .join("builtin")
+        .join("skills");
+    scan_skills_in_root(
+        &builtin_skills_dir,
+        "builtin",
+        "Built-in",
+        None,
+        None,
+        None,
+        false,
+        &mut skill_seen,
+        &mut skill_list,
+    );
+
+    let native_plugins = list_native_plugins(paths);
+    let mut subagents_tokens: u64 = 0;
+    let mut subagents_count: usize = 0;
+
+    for np in &native_plugins {
+        if !np.enabled {
+            continue;
+        }
+        let p_root = paths.gemini_plugins_dir.join(&np.dir);
+        if np.skill_count > 0 {
+            scan_skills_in_root(
+                &p_root.join("skills"),
+                "plugin",
+                &np.name,
+                None,
+                None,
+                Some(&np.dir),
+                false,
+                &mut skill_seen,
+                &mut skill_list,
+            );
+        }
+
+        let agents_dir = p_root.join("agents");
+        if let Ok(entries) = fs::read_dir(&agents_dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                let is_md = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("md"));
+                if !is_md || !p.is_file() {
+                    continue;
+                }
+                if let Ok(raw) = read_text_strip_bom(&p) {
+                    let fallback = p
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("agent");
+                    let (name, desc, _) = parse_skill_markdown(&raw, fallback);
+                    let line = format!("- {name}: {desc}\n");
+                    subagents_tokens = subagents_tokens.saturating_add(estimate_context_tokens(&line));
+                    subagents_count += 1;
+                }
+            }
+        }
+    }
+
+    // Deduplicate skills by name (matches Antigravity's context injection precedence)
+    let mut dedup_names: HashSet<String> = HashSet::new();
+    let mut skills_tokens: u64 = 0;
+    let mut skills_count: usize = 0;
+    for sk in &skill_list {
+        let key = sk.name.trim().to_ascii_lowercase();
+        if key.is_empty() || !dedup_names.insert(key) {
+            continue;
+        }
+        let line = format!("- {} ({}): {}\n", sk.name, sk.skill_md_path, sk.description);
+        skills_tokens = skills_tokens.saturating_add(estimate_context_tokens(&line));
+        skills_count += 1;
+    }
+
+    // 2. Active MCP Tools (lazy tool name injection per enabled server)
+    let mcp_overview = get_mcp_overview(paths);
+    let mut mcp_tokens: u64 = 0;
+    let mut mcp_count: usize = 0;
+    for srv in &mcp_overview.servers {
+        if !srv.effective_enabled {
+            continue;
+        }
+        mcp_count += 1;
+        if srv.cached_tools.is_empty() {
+            // Reasonable fallback when tool cache hasn't been populated yet
+            mcp_tokens = mcp_tokens.saturating_add(45);
+        } else {
+            let mut block = format!("# {}\nLazy:\n", srv.id);
+            for tool in &srv.cached_tools {
+                block.push_str(&tool.name);
+                block.push('\n');
+            }
+            mcp_tokens = mcp_tokens.saturating_add(estimate_context_tokens(&block));
+        }
+    }
+
+    let total_tokens = skills_tokens
+        .saturating_add(subagents_tokens)
+        .saturating_add(mcp_tokens);
+    let budget_tokens = CUSTOMIZATION_CONTEXT_BUDGET_TOKENS;
+    let remaining_tokens = budget_tokens.saturating_sub(total_tokens);
+    let overflow_tokens = total_tokens.saturating_sub(budget_tokens);
+
+    CustomizationContextBudget {
+        budget_tokens,
+        total_tokens,
+        remaining_tokens,
+        overflow_tokens,
+        over_budget: total_tokens > budget_tokens,
+        skills_tokens,
+        skills_count,
+        subagents_tokens,
+        subagents_count,
+        mcp_tokens,
+        mcp_count,
+    }
 }
 
 pub fn read_skill_detail(paths: &ManagerPaths, skill_md_path: &str) -> Result<SkillDetail, String> {

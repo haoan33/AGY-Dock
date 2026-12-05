@@ -5,13 +5,17 @@ pub mod cli;
 pub mod commands;
 pub mod config;
 pub mod detector;
+pub mod hub_sync;
 pub mod i18n;
 pub mod marketplace;
+pub mod mcp_hub;
+pub mod mcp_marketplace;
 pub mod models;
 pub mod paths;
 pub mod plugins;
 pub mod security_scan;
 pub mod shortcuts;
+pub mod skill_marketplace;
 pub mod storage;
 mod storage_inventory;
 pub mod supervisor;
@@ -271,6 +275,17 @@ pub fn run() {
                 });
             }
 
+            // Startup: keep Antigravity sidebar Plugin Hub synced with user setting
+            {
+                let p_hub = paths.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = tokio::task::spawn_blocking(move || {
+                        hub_sync::sync_antigravity_hub_plugin_if_enabled(&p_hub)
+                    })
+                    .await;
+                });
+            }
+
             bridge::start_bridge_server(paths.clone());
             spawn_background_monitor(app.handle().clone(), paths);
             Ok(())
@@ -294,8 +309,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_overview,
             commands::list_native_plugins,
-            commands::discover_local_plugins,
-            commands::list_bundled_packages,
             commands::launch_antigravity_and_attach,
             commands::attach_enabled_plugins,
             commands::start_plugin,
@@ -303,15 +316,12 @@ pub fn run() {
             commands::restart_plugin,
             commands::stop_all_plugins,
             commands::toggle_plugin,
-            commands::save_plugin_entry,
             commands::delete_plugin_entry,
-            commands::delete_local_plugin_dir,
             commands::install_plugin_package,
             commands::scan_local_plugin_package,
             commands::detect_antigravity,
             commands::save_antigravity_exe,
             commands::detect_system_proxy,
-            commands::auto_detect_and_save_proxy,
             commands::save_proxy_config,
             commands::save_lifecycle_config,
             commands::save_ui_preferences,
@@ -338,12 +348,14 @@ pub fn run() {
             commands::delete_storage_projects,
             commands::is_antigravity_running_for_storage,
             commands::fetch_remote_marketplace,
+            commands::fetch_mcp_marketplace,
+            commands::install_marketplace_mcp,
+            commands::fetch_skill_marketplace,
+            commands::install_marketplace_skill,
+            commands::get_customization_context_budget,
             commands::install_remote_plugin,
             commands::cancel_remote_plugin_install,
             commands::mark_marketplace_seen,
-            commands::add_custom_marketplace_repo,
-            commands::remove_custom_marketplace_repo,
-            commands::toggle_custom_marketplace_repo,
             commands::preflight_third_party_submission,
             commands::load_plugin_settings_page,
             commands::save_plugin_settings,

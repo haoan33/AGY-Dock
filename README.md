@@ -1,6 +1,6 @@
 <div align="center">
 
-# AGY Dock (`AGY-Dock` v2.10.2)
+# AGY Dock (`AGY-Dock` v2.11.0)
 
 **AGY Dock**（原 *AGY Plugin Manager* / `AGY-Launcher`）是一个专为 **Google Antigravity IDE** 打造的解耦式 Windows 桌面控制中心、进程管家与 Chrome DevTools Protocol（CDP）桥接启动器。
 
@@ -19,10 +19,13 @@ AGY Dock 可以干净地启动 **Google Antigravity IDE** 并按需注入代理�
 ### 核心功能
 
 - **纯净宿主机隔离**：用户数据（`plugins.json`、`plugins/`、`logs/`、`account-quota-cache.json`）统一存放在 `%LOCALAPPDATA%\AGY-Plugin-Manager`（当程序旁存在 `plugins.json` 或 `.portable` 时自动切换为便携模式），与安装包自带程序文件彻底分离。
-- **双轨插件市场**：
-  - **官方市场**（[`plugins-catalog.json`](plugins-catalog.json)）：收录经过审核或专为 AGY Dock 维护的官方认证插件。
-  - **第三方市场**（[`third-party-catalog.json`](third-party-catalog.json)）：收录托管在外部 GitHub 仓库的社区插件，自带两级静态安全扫描（`Low` / `Medium` / `High` 风险评级 + 敏感权限标签），并支持添加自定义私有仓库源。
+- **双轨插件市场**（所有插件均托管在各自独立 GitHub 仓库，自动同步更新）：
+  - **官方市场**（[`plugins-catalog.json`](plugins-catalog.json)）：收录经过人工审核或由 [`antigravity-dock-plugins-community`](https://github.com/antigravity-dock-plugins-community) 社区组织维护的官方认证插件，审核收录后同样每小时自动同步新版本。
+  - **第三方市场**（[`third-party-catalog.json`](third-party-catalog.json)）：收录托管在外部独立 GitHub 仓库的社区插件，自带静态安全扫描（风险评级 + 敏感权限披露）并自动上架、自动同步新版。
   - **一键提交插件**：支持通过 GitHub Issue 表单或应用内**快捷提交（Quick Submit）**流程提交官方或第三方插件，自动完成发布包校验与上游版本同步。
+- **Antigravity 侧边栏「插件中心」与 MCP / Skills 市场**：
+  - 内置 Antigravity 左侧边栏 **AGY Dock Plugin Hub**，无需先开启桌面端即可在 IDE 内直接浏览市场、安装/管理插件与查看日志。
+  - 新增 **MCP 服务市场** 与 **官方 Skills 技能市场**（自动同步 GitHub MCP Registry 与主流大厂开源技能），支持多标签分类筛选与**上下文容量占用（Context Budget）**监控。
 - **多运行时支持与安全桥接**：
   - 支持 `node-cdp`、`exe-cdp`、`node-companion`、`ps-companion`、`py-companion` 及 `custom` 类型插件。
   - **Manager 安全进程桥接**：伴随进程类插件可通过本地回环接口（`AGY_BRIDGE_URL`）按权限执行本地操作，避免直接放开无限制的宿主系统权限。
@@ -62,14 +65,14 @@ AGY Dock 在 [`AGY-Launcher/plugin-packages/`](AGY-Launcher/plugin-packages/) �
 
 ### 方式一：独立 Windows 安装包（推荐）
 
-1. 下载或自行构建 `dist-release/AGY-Dock-Setup-v2.10.2.exe`。
+1. 下载或自行构建 `dist-release/AGY-Dock-Setup-v2.11.0.exe`。
 2. 运行安装向导：
    - 自动扫描本机 `Antigravity.exe` 安装位置（也可手动浏览指定）。
    - 默认将纯净的管理端程序安装到 `%LOCALAPPDATA%\AGY-Plugin-Manager`，升级时自动保留现有配置与已装插件。
    - 自动创建**桌面**和**开始菜单**快捷方式（`AGY Dock`），安装完成后立即启动。
 3. 支持自动化或 CI 静默安装：
    ```powershell
-   .\AGY-Dock-Setup-v2.10.2.exe /S
+   .\AGY-Dock-Setup-v2.11.0.exe /S
    ```
 
 ### 方式二：安装插件（插件市场或拖拽安装包）

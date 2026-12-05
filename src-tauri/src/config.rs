@@ -55,14 +55,11 @@ pub fn read_text_strip_bom(path: &Path) -> Result<String, String> {
     Ok(strip_utf8_bom(&text).to_string())
 }
 
-pub fn write_json_atomic<T: Serialize>(file_path: &Path, data: &T) -> Result<(), String> {
+pub fn write_bytes_atomic(file_path: &Path, data: &[u8]) -> Result<(), String> {
     if let Some(parent) = file_path.parent() {
         fs::create_dir_all(parent)
-            .map_err(|e| format!("创建配置目录失败 ({}): {e}", parent.display()))?;
+            .map_err(|e| format!("创建目标目录失败 ({}): {e}", parent.display()))?;
     }
-    let serialized = serde_json::to_string_pretty(data)
-        .map_err(|e| format!("序列化 JSON 失败: {e}"))?
-        + "\n";
 
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -71,19 +68,26 @@ pub fn write_json_atomic<T: Serialize>(file_path: &Path, data: &T) -> Result<(),
     let file_name = file_path
         .file_name()
         .and_then(|n| n.to_str())
-        .unwrap_or("config.json");
+        .unwrap_or("file.tmp");
     let tmp_path = file_path.with_file_name(format!("{file_name}.{}.{nanos}.tmp", std::process::id()));
 
-    if let Err(err) = fs::write(&tmp_path, serialized.as_bytes()) {
+    if let Err(err) = fs::write(&tmp_path, data) {
         let _ = fs::remove_file(&tmp_path);
         return Err(format!("写入临时文件失败 ({}): {err}", tmp_path.display()));
     }
 
     if let Err(err) = fs::rename(&tmp_path, file_path) {
         let _ = fs::remove_file(&tmp_path);
-        return Err(format!("原子替换配置文件失败 ({}): {err}", file_path.display()));
+        return Err(format!("原子替换文件失败 ({}): {err}", file_path.display()));
     }
     Ok(())
+}
+
+pub fn write_json_atomic<T: Serialize>(file_path: &Path, data: &T) -> Result<(), String> {
+    let serialized = serde_json::to_string_pretty(data)
+        .map_err(|e| format!("序列化 JSON 失败: {e}"))?
+        + "\n";
+    write_bytes_atomic(file_path, serialized.as_bytes())
 }
 
 pub fn build_default_config(assets_dir: &Path) -> AppConfig {
@@ -238,6 +242,7 @@ pub fn save_ui_preferences(
     theme: Option<String>,
     minimize_to_tray: Option<bool>,
     language: Option<String>,
+    agy_sidebar_hub_enabled: Option<bool>,
 ) -> Result<UiPreferences, String> {
     let mut cfg = load_config(paths)?;
     if let Some(t) = theme {
@@ -253,6 +258,9 @@ pub fn save_ui_preferences(
             cfg.ui.language = Some(norm.to_string());
             crate::i18n::apply_language_pref(cfg.ui.language.as_deref());
         }
+    }
+    if let Some(hub_enabled) = agy_sidebar_hub_enabled {
+        cfg.ui.agy_sidebar_hub_enabled = Some(hub_enabled);
     }
     save_config(paths, &cfg)?;
     Ok(cfg.ui)
@@ -350,6 +358,7 @@ pub fn save_plugin_entry(
             author,
             homepage,
             description: payload.description.trim().to_string(),
+            categories: crate::plugins::normalize_plugin_categories_list(&payload.categories),
             enabled: payload.enabled,
             auto_attach: payload.auto_attach,
             plugin_type,
@@ -396,6 +405,14 @@ pub fn save_plugin_entry(
             .filter(|s| !s.is_empty())
             .map(str::to_string)
             .or(prev.upstream_repo);
+        let next_categories = {
+            let normalized = crate::plugins::normalize_plugin_categories_list(&payload.categories);
+            if normalized.is_empty() {
+                prev.categories
+            } else {
+                normalized
+            }
+        };
         let entry = PluginConfigEntry {
             id: plugin_id.clone(),
             name,
@@ -403,6 +420,7 @@ pub fn save_plugin_entry(
             author,
             homepage,
             description: payload.description.trim().to_string(),
+            categories: next_categories,
             enabled: payload.enabled,
             auto_attach: payload.auto_attach,
             plugin_type,

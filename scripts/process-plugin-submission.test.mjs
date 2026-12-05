@@ -4,6 +4,7 @@ import zlib from 'node:zlib';
 import {
   collectReleaseAssetCandidates,
   evaluateSubmissionRiskPolicy,
+  normalizePluginCategories,
   rankPluginAssetCandidate,
   selectValidPluginFromReleases,
 } from './process-plugin-submission.mjs';
@@ -14,6 +15,11 @@ import {
   pickBestReleaseAsset,
   syncCatalogPlugins,
 } from './sync-third-party-releases.mjs';
+import {
+  classifyMcpServer,
+  deriveServerKey,
+  normalizeRegistryServerItem,
+} from './sync-mcp-registry.mjs';
 
 function buildDeflatedZip(files) {
   const localParts = [];
@@ -525,4 +531,83 @@ test('fetchRepoReleases merges /releases/latest when /releases list is empty or 
   };
   const onlyEmpty = await fetchRepoReleases('org/empty', emptyListFetch);
   assert.deepEqual(onlyEmpty, []);
+});
+
+test('normalizePluginCategories deduplicates valid category codes and ignores unknown values', () => {
+  assert.deepEqual(
+    normalizePluginCategories({ categories: ['UI', 'i18n', 'ui', 'unknown-cat', 'monitor', ''] }),
+    ['ui', 'i18n', 'monitor'],
+  );
+  assert.deepEqual(normalizePluginCategories({ category: 'docs' }), ['docs']);
+  assert.deepEqual(normalizePluginCategories({}), []);
+});
+
+test('sync-mcp-registry classifies multi-category MCP servers and derives launch specs cleanly', () => {
+  assert.equal(deriveServerKey('microsoft/markitdown'), 'markitdown');
+  assert.equal(deriveServerKey('io.github.netdata/mcp-server'), 'netdata-mcp-server');
+
+  const cats = classifyMcpServer({
+    name: 'microsoft/playwright-mcp',
+    title: 'Playwright',
+    description: 'Automate web browsers for testing and scraping',
+    topics: ['playwright', 'browser'],
+  });
+  assert.ok(cats.includes('browser'));
+  assert.ok(cats.includes('dev'));
+
+  const normalized = normalizeRegistryServerItem({
+    server: {
+      name: 'io.github.upstash/context7',
+      title: 'Context7',
+      description: 'Up-to-date code documentation for LLMs.',
+      version: '4.9.1',
+      icons: [{ mimeType: 'image/png', src: 'https://raw.githubusercontent.com/upstash/context7/master/public/icon.png' }],
+      remotes: [{ type: 'streamable-http', url: 'https://mcp.context7.com/mcp' }],
+      packages: [{ identifier: '@upstash/context7-mcp', registryType: 'npm', runtimeHint: 'npx' }],
+      _meta: {
+        'io.modelcontextprotocol.registry/publisher-provided': {
+          github: {
+            isInOrganization: true,
+            stargazerCount: 65693,
+            nameWithOwner: 'upstash/context7',
+            ownerAvatarUrl: 'https://avatars.githubusercontent.com/u/74989412?v=4',
+            topics: ['documentation', 'mcp'],
+          },
+        },
+      },
+    },
+    _meta: {
+      'io.modelcontextprotocol.registry/official': { status: 'active' },
+    },
+  });
+  assert.equal(normalized.tier, 'official');
+  assert.equal(normalized.transport, 'both');
+  assert.equal(normalized.command, 'npx');
+  assert.deepEqual(normalized.args, ['-y', '@upstash/context7-mcp']);
+  assert.equal(normalized.remoteUrl, 'https://mcp.context7.com/mcp');
+  assert.equal(normalized.stars, 65693);
+  assert.equal(
+    normalized.iconUrl,
+    'https://raw.githubusercontent.com/upstash/context7/master/public/icon.png',
+  );
+
+  const avatarFallback = normalizeRegistryServerItem({
+    server: {
+      name: 'microsoft/markitdown',
+      title: 'Markitdown',
+      description: 'Convert files to Markdown',
+      packages: [{ identifier: 'markitdown-mcp', registryType: 'pypi', runtimeHint: 'uvx' }],
+      _meta: {
+        'io.modelcontextprotocol.registry/publisher-provided': {
+          github: {
+            isInOrganization: true,
+            stargazerCount: 199000,
+            nameWithOwner: 'microsoft/markitdown',
+            ownerAvatarUrl: 'https://avatars.githubusercontent.com/u/6154722?v=4',
+          },
+        },
+      },
+    },
+  });
+  assert.equal(avatarFallback.iconUrl, 'https://avatars.githubusercontent.com/u/6154722?v=4&s=72');
 });

@@ -31,6 +31,7 @@ use windows::core::{HSTRING, PCWSTR};
 #[cfg(windows)]
 use windows::Win32::Foundation::{
     CloseHandle, GetLastError, BOOL, ERROR_ACCESS_DENIED, HANDLE, HWND, LPARAM, STILL_ACTIVE,
+    WPARAM,
 };
 #[cfg(windows)]
 use windows::Win32::System::Threading::{
@@ -50,7 +51,7 @@ extern "system" {
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-    SetForegroundWindow, ShowWindow, SW_RESTORE,
+    PostMessageW, SetForegroundWindow, ShowWindow, SW_RESTORE, WM_CLOSE,
 };
 
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -261,6 +262,53 @@ pub fn focus_windows_for_pids(pids: &[u32]) -> bool {
 #[cfg(not(windows))]
 pub fn focus_windows_for_pids(_pids: &[u32]) -> bool {
     false
+}
+
+#[cfg(windows)]
+pub fn close_windows_for_pids(pids: &[u32]) -> usize {
+    let target_pids: HashSet<u32> = pids.iter().copied().filter(|&p| p > 0).collect();
+    if target_pids.is_empty() {
+        return 0;
+    }
+
+    struct EnumCloseState {
+        targets: HashSet<u32>,
+        matched: Vec<HWND>,
+    }
+
+    unsafe extern "system" fn enum_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let state = &mut *(lparam.0 as *mut EnumCloseState);
+        if IsWindowVisible(hwnd).0 == 0 {
+            return BOOL(1);
+        }
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if state.targets.contains(&pid) && GetWindowTextLengthW(hwnd) > 0 {
+            state.matched.push(hwnd);
+        }
+        BOOL(1)
+    }
+
+    let mut state = EnumCloseState {
+        targets: target_pids,
+        matched: Vec::new(),
+    };
+
+    unsafe {
+        let _ = EnumWindows(Some(enum_cb), LPARAM(&mut state as *mut EnumCloseState as isize));
+        let mut sent = 0usize;
+        for hwnd in state.matched {
+            if PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)).is_ok() {
+                sent += 1;
+            }
+        }
+        sent
+    }
+}
+
+#[cfg(not(windows))]
+pub fn close_windows_for_pids(_pids: &[u32]) -> usize {
+    0
 }
 
 struct LaunchLockGuard {
@@ -598,6 +646,7 @@ pub async fn get_overview(paths: &ManagerPaths) -> Result<OverviewSnapshot, Stri
     };
 
     let client = Client::builder()
+        .no_proxy()
         .timeout(Duration::from_millis(1200))
         .build()
         .unwrap_or_default();
@@ -653,6 +702,11 @@ pub async fn get_overview(paths: &ManagerPaths) -> Result<OverviewSnapshot, Stri
                     Some(h.to_string())
                 }
             });
+        let categories = if !plugin.categories.is_empty() {
+            crate::plugins::normalize_plugin_categories_list(&plugin.categories)
+        } else {
+            dir_manifest.categories.clone()
+        };
         let (has_settings, settings_entry, _) =
             resolve_plugin_settings_meta(Some(plugin), &dir_manifest, plugin_dir.as_deref());
 
@@ -663,6 +717,7 @@ pub async fn get_overview(paths: &ManagerPaths) -> Result<OverviewSnapshot, Stri
             author,
             homepage,
             description: plugin.description.clone(),
+            categories,
             enabled: plugin.enabled,
             auto_attach: plugin.auto_attach,
             plugin_type: plugin.plugin_type.clone(),
@@ -1410,6 +1465,98 @@ pub fn spawn_detached_exit_watcher_ex(paths: &ManagerPaths, after_gui_exit: bool
         .stderr(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
     let _ = cmd.spawn();
+}
+
+pub fn spawn_detached_relaunch_plugin_mode(paths: &ManagerPaths) -> Result<(), String> {
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("无法获取当前程序路径: {e}"))?;
+    let mut cmd = Command::new(exe);
+    cmd.arg("--relaunch-plugin-mode")
+        .current_dir(&paths.data_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+    cmd.spawn()
+        .map(|_| ())
+        .map_err(|e| format!("启动插件模式重启任务失败: {e}"))
+}
+
+pub fn spawn_open_desktop_gui(paths: &ManagerPaths) -> Result<(), String> {
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("无法获取当前程序路径: {e}"))?;
+    let mut cmd = Command::new(exe);
+    cmd.current_dir(&paths.data_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+    cmd.spawn()
+        .map(|_| ())
+        .map_err(|e| format!("打开 AGY Dock 桌面窗口失败: {e}"))
+}
+
+pub async fn run_relaunch_antigravity_plugin_mode(paths: &ManagerPaths) -> Result<(), String> {
+    paths.log_info("收到以插件模式重启 Antigravity 请求，开始关闭当前 Antigravity...");
+    tokio::time::sleep(Duration::from_millis(250)).await;
+
+    let initial = tokio::task::spawn_blocking({
+        let p = paths.clone();
+        move || {
+            let procs = snapshot_processes();
+            let classified = classify_antigravity_processes(&procs);
+            let pids: Vec<u32> = classified.main.iter().map(|item| item.pid).collect();
+            let sent = close_windows_for_pids(&pids);
+            (p, pids, sent)
+        }
+    })
+    .await
+    .map_err(|e| format!("检查 Antigravity 进程失败: {e}"))?;
+
+    if !initial.1.is_empty() {
+        if initial.2 == 0 {
+            paths.log_info("未找到可发送关闭消息的 Antigravity 主窗口，将直接清理残留并重启");
+        }
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while Instant::now() < deadline {
+            let remaining = tokio::task::spawn_blocking(|| {
+                classify_antigravity_processes(&snapshot_processes())
+                    .main
+                    .len()
+            })
+            .await
+            .unwrap_or(0);
+            if remaining == 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+    }
+
+    let p_force = paths.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        let procs = snapshot_processes();
+        let remaining_main: Vec<u32> = classify_antigravity_processes(&procs)
+            .main
+            .iter()
+            .map(|p| p.pid)
+            .collect();
+        for pid in remaining_main {
+            let _ = terminate_pid_win32(pid);
+        }
+        let _ = cleanup_antigravity_residuals(&p_force, Some(true), true);
+    })
+    .await;
+
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    launch_antigravity_and_attach(paths, true).await?;
+    if let Ok(cfg) = load_config(paths) {
+        if cfg.lifecycle.auto_cleanup_on_exit && !is_gui_active() {
+            spawn_detached_exit_watcher(paths);
+        }
+    }
+    paths.log_info("已通过插件模式重新启动 Antigravity");
+    Ok(())
 }
 
 pub fn handoff_exit_watcher_if_needed(paths: &ManagerPaths) {

@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { ConfirmModal } from "./components/ConfirmModal";
-import { FloatingUpdateBanner, ToastStack, type ToastItem } from "./components/FloatingOverlays";
-import { type InstallProgressState } from "./components/InstallProgressButton";
+import { FloatingUpdateBanner, ToastStack } from "./components/FloatingOverlays";
 import { MOTION_EASE } from "./components/MotionPrimitives";
-import { PluginEditorModal, type PluginEditorInitial } from "./components/PluginEditorModal";
-import { SecurityScanModal } from "./components/SecurityScanModal";
+import { PluginSharedModals } from "./components/PluginSharedModals";
 import { TopBar, type NavTabId } from "./components/TopBar";
 import {
-  basename,
   formatErrorMessage,
-  isCompanionPluginType,
   isSupportedPackagePath,
 } from "./lib/format";
 import {
@@ -20,6 +15,10 @@ import {
   useI18n,
 } from "./lib/i18n";
 import { events, ipc, isTauriRuntime } from "./lib/ipc";
+import {
+  getRemotePluginKey,
+  usePluginHubWorkspace,
+} from "./lib/usePluginHubWorkspace";
 import { ExternalPluginDetailPage, type DetailSectionKey } from "./pages/ExternalPluginDetailPage";
 import { LogsPage } from "./pages/LogsPage";
 import { MarketplacePage, type MarketTierKey } from "./pages/MarketplacePage";
@@ -34,10 +33,7 @@ import type {
   LanguageMode,
   NativePluginInfo,
   OverviewSnapshot,
-  PluginPayload,
-  RemoteMarketplaceResult,
   RemotePluginInfo,
-  SecurityScanReport,
   StorageScanProgress,
   ThemeMode,
   TokenUsageSnapshot,
@@ -55,12 +51,6 @@ type ViewState =
       initialSection?: DetailSectionKey;
     }
   | { kind: "nat-detail"; dirName: string; fromTab: NavTabId };
-
-function getRemotePluginKey(
-  pkg: Pick<RemotePluginInfo, "id" | "tier" | "sourceRepo">,
-): string {
-  return `${pkg.tier || "official"}::${(pkg.sourceRepo || "").toLowerCase()}::${pkg.id.toLowerCase()}`;
-}
 
 type TransitionDir = "fade" | "forward" | "back" | "tab-next" | "tab-prev";
 
@@ -126,58 +116,80 @@ export default function App() {
   const [selectedLogId, setSelectedLogId] = useState<string>("launcher");
   const [storageScanProgress, setStorageScanProgress] = useState<StorageScanProgress | null>(null);
   const resetStorageScanProgress = useCallback(() => setStorageScanProgress(null), []);
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
   const [updateBannerVisible, setUpdateBannerVisible] = useState<boolean>(false);
   const [checkingUpdate, setCheckingUpdate] = useState<boolean>(false);
 
-  const [remoteMarketplace, setRemoteMarketplace] = useState<RemoteMarketplaceResult | null>(null);
-  const [loadingMarketplace, setLoadingMarketplace] = useState(isTauriRuntime);
-  const [installingRemoteId, setInstallingRemoteId] = useState<string | null>(null);
-  const [installProgressById, setInstallProgressById] = useState<
-    Record<string, InstallProgressState>
-  >({});
-  const [scanModalState, setScanModalState] = useState<{
-    open: boolean;
-    pluginLabel: string;
-    pluginId?: string;
-    report: SecurityScanReport | null;
-    allowConfirmHighRisk?: boolean;
-    busy: boolean;
-    onConfirm?: () => Promise<void>;
-  }>({ open: false, pluginLabel: "", report: null, busy: false });
-  const [updatingAllRemote, setUpdatingAllRemote] = useState<boolean>(false);
-
-  const [editorState, setEditorState] = useState<{
-    open: boolean;
-    initial: PluginEditorInitial | null;
-    saving: boolean;
-  }>({ open: false, initial: null, saving: false });
-
-  const [deleteTarget, setDeleteTarget] = useState<{
-    pluginId: string;
-    returnToList: boolean;
-    deleteFiles: boolean;
-    busy: boolean;
-  } | null>(null);
-
   const [busyLaunch, setBusyLaunch] = useState(false);
-  const [busyAttach, setBusyAttach] = useState(false);
   const [busyRefreshing, setBusyRefreshing] = useState(false);
-  const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
   const [tauriDragActive, setTauriDragActive] = useState(false);
 
-  const toastTimersRef = useRef<Map<string, number>>(new Map());
-  const installDoneTimersRef = useRef<Map<string, number>>(new Map());
-  const cancelledRemoteIdsRef = useRef<Set<string>>(new Set());
-  const updateAllCancelledRef = useRef(false);
   const dismissedVersionRef = useRef<string | null>(null);
-  const remoteInstallInFlightRef = useRef(false);
   const themeInitializedRef = useRef(false);
   const langInitializedRef = useRef(false);
-  const seenIdsInFlightRef = useRef<Set<string>>(new Set());
   const selectedQuotaAccountKeyRef = useRef<string | null>(null);
+  const refreshAllRef = useRef<() => Promise<void>>(async () => {});
+  const backFromExternalDetailRef = useRef<() => void>(() => {});
+  const refreshHostOverviewStable = useCallback(() => refreshAllRef.current(), []);
+
+  const {
+    remoteMarketplace,
+    setRemoteMarketplace,
+    loadingMarketplace,
+    setLoadingMarketplace,
+    mcpMarketplace,
+    loadingMcpMarketplace,
+    uninstallingMcpId,
+    skillMarketplace,
+    loadingSkillMarketplace,
+    installingSkillId,
+    uninstallingSkillId,
+    contextBudget,
+    installingRemoteId,
+    installProgressById,
+    setInstallProgressById,
+    updatingAllRemote,
+    toasts,
+    pushToast,
+    dismissToast,
+    busyAttach,
+    busyStopAll,
+    busyPluginId,
+    localPackageTask,
+    scanModalState,
+    closeScanModal,
+    deleteTarget,
+    setDeleteTarget,
+    cancelledRemoteIdsRef,
+    refreshRemoteMarketplace,
+    refreshMcpMarketplace,
+    refreshContextBudget,
+    handleInstallMarketplaceMcp,
+    handleUninstallMarketplaceMcp,
+    refreshSkillMarketplace,
+    handleInstallMarketplaceSkill,
+    handleUninstallMarketplaceSkill,
+    runAttachEnabledPlugins,
+    handleStopAllPlugins,
+    handleTogglePlugin,
+    handlePluginAction,
+    handleConfirmDeletePlugin,
+    installPackagePath,
+    handleDropPackageFiles,
+    handlePickPackageFile,
+    handleCancelRemotePlugin,
+    handleInstallRemotePlugin,
+    handleUpdateAllRemotePlugins,
+    handlePreflightThirdParty,
+    markPluginIdsSeen,
+  } = usePluginHubWorkspace({
+    overview,
+    canRunBackend: isTauriRuntime(),
+    initialLoadingMarketplace: isTauriRuntime(),
+    refreshHostOverview: refreshHostOverviewStable,
+    onExternalDetailDeleted: () => backFromExternalDetailRef.current(),
+  });
 
   useEffect(() => {
     selectedQuotaAccountKeyRef.current = selectedQuotaAccountKey;
@@ -252,94 +264,6 @@ export default function App() {
       window.removeEventListener("focus", syncOsDark);
     };
   }, []);
-
-  const pushToast = useCallback(
-    (message: string, tone: "info" | "ok" | "warn" | "error" = "info") => {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
-      const durationMs = tone === "error" || tone === "warn" ? 5500 : 2800;
-      const timer = window.setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-        toastTimersRef.current.delete(id);
-      }, durationMs);
-      toastTimersRef.current.set(id, timer);
-    },
-    [],
-  );
-
-  const clearInstallProgress = useCallback((pluginId: string) => {
-    const key = pluginId.toLowerCase();
-    const timer = installDoneTimersRef.current.get(key);
-    if (timer) {
-      window.clearTimeout(timer);
-      installDoneTimersRef.current.delete(key);
-    }
-    setInstallProgressById((prev) => {
-      if (!(key in prev)) return prev;
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
-  }, []);
-
-  const finishInstallWithCheckmark = useCallback((pluginId: string) => {
-    const key = pluginId.toLowerCase();
-    const prevTimer = installDoneTimersRef.current.get(key);
-    if (prevTimer) {
-      window.clearTimeout(prevTimer);
-      installDoneTimersRef.current.delete(key);
-    }
-    setInstallProgressById((prev) => ({
-      ...prev,
-      [key]: { phase: "downloading", percent: 100 },
-    }));
-    const toCheckTimer = window.setTimeout(() => {
-      setInstallProgressById((prev) => ({
-        ...prev,
-        [key]: { phase: "done", percent: 100 },
-      }));
-      const resetTimer = window.setTimeout(() => {
-        installDoneTimersRef.current.delete(key);
-        setInstallProgressById((prev) => {
-          if (!(key in prev)) return prev;
-          const next = { ...prev };
-          delete next[key];
-          return next;
-        });
-      }, 1500);
-      installDoneTimersRef.current.set(key, resetTimer);
-    }, 260);
-    installDoneTimersRef.current.set(key, toCheckTimer);
-  }, []);
-
-  const dismissToast = useCallback((id: string) => {
-    const timer = toastTimersRef.current.get(id);
-    if (timer) {
-      window.clearTimeout(timer);
-      toastTimersRef.current.delete(id);
-    }
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
-
-  const refreshRemoteMarketplace = useCallback(async (force = false) => {
-    if (!isTauriRuntime()) return;
-    setLoadingMarketplace(true);
-    try {
-      const res = await ipc.fetchRemoteMarketplace(force);
-      if (res.status === "ok") {
-        setRemoteMarketplace(res);
-      } else {
-        setRemoteMarketplace((previous) => previous?.status === "ok" ? previous : res);
-        if (force) pushToast(res.message || t("暂无法连接远程插件市场", "Unable to reach remote plugin marketplace"), "warn");
-      }
-    } catch (err) {
-      if (force) {
-        pushToast(t(`远程市场刷新失败：${formatErrorMessage(err)}`, `Marketplace refresh failed: ${formatErrorMessage(err)}`), "warn");
-      }
-    } finally {
-      setLoadingMarketplace(false);
-    }
-  }, [pushToast, t]);
 
   const refreshQuota = useCallback(
     async (notify = false) => {
@@ -441,6 +365,9 @@ export default function App() {
   // Initial load & Tauri event subscriptions
   useEffect(() => {
     refreshAll(false);
+    void refreshMcpMarketplace(false);
+    void refreshSkillMarketplace(false);
+    void refreshContextBudget();
 
     if (!isTauriRuntime()) return;
     const unlisteners: Array<() => void> = [];
@@ -550,13 +477,24 @@ export default function App() {
     return () => {
       disposed = true;
       window.clearInterval(poll);
-      for (const timer of installDoneTimersRef.current.values()) {
-        window.clearTimeout(timer);
-      }
-      installDoneTimersRef.current.clear();
       for (const fn of unlisteners) fn();
     };
-  }, [pushToast, refreshAll]);
+  }, [
+    cancelledRemoteIdsRef,
+    pushToast,
+    refreshAll,
+    refreshContextBudget,
+    refreshMcpMarketplace,
+    refreshSkillMarketplace,
+    setInstallProgressById,
+    setLanguageMode,
+    setLoadingMarketplace,
+    setRemoteMarketplace,
+  ]);
+
+  useEffect(() => {
+    refreshAllRef.current = () => refreshAll(false);
+  }, [refreshAll]);
 
   // Acknowledge newly discovered remote plugins once user visits the Marketplace tab
   useEffect(() => {
@@ -564,36 +502,11 @@ export default function App() {
     if (view.kind !== "tab" || view.tab !== "market") return;
     if (!remoteMarketplace || remoteMarketplace.newPluginCount <= 0) return;
 
-    const newIds = remoteMarketplace.plugins
-      .filter((p) => p.isNew && !seenIdsInFlightRef.current.has(p.id))
-      .map((p) => p.id);
-    if (newIds.length === 0) return;
-
-    for (const id of newIds) seenIdsInFlightRef.current.add(id);
-
-    ipc
-      .markMarketplaceSeen(newIds)
-      .then(() => {
-        setRemoteMarketplace((prev) => {
-          if (!prev) return prev;
-          const marked = new Set(newIds);
-          const plugins = prev.plugins.map((p) =>
-            marked.has(p.id) && p.isNew
-              ? {
-                  ...p,
-                  isNew: false,
-                  status: p.status === "new" ? ("available" as const) : p.status,
-                }
-              : p,
-          );
-          const newPluginCount = plugins.filter((p) => p.isNew).length;
-          return { ...prev, plugins, newPluginCount };
-        });
-      })
-      .catch(() => {
-        for (const id of newIds) seenIdsInFlightRef.current.delete(id);
-      });
-  }, [remoteMarketplace, view]);
+    const newIds = remoteMarketplace.plugins.filter((p) => p.isNew).map((p) => p.id);
+    if (newIds.length > 0) {
+      markPluginIdsSeen(newIds);
+    }
+  }, [markPluginIdsSeen, remoteMarketplace, view]);
 
   const activeNav: NavTabId =
     view.kind === "ext-detail"
@@ -651,6 +564,10 @@ export default function App() {
     }));
   }, []);
 
+  useEffect(() => {
+    backFromExternalDetailRef.current = backFromExternalDetail;
+  }, [backFromExternalDetail]);
+
   const backToNativeList = useCallback(() => {
     setTransitionDir("back");
     setView((prev) => ({
@@ -704,41 +621,29 @@ export default function App() {
     }
   };
 
-  const handleAttachEnabled = async () => {
-    setBusyAttach(true);
-    pushToast(t("正在热附着插件...", "Hot-attaching enabled plugins..."), "info");
-    try {
-      const results = await ipc.attachEnabledPlugins("attach");
-      const errors = (results ?? []).filter((r) => r.status === "error");
-      if (errors.length > 0) {
-        pushToast(
-          t(
-            `热附着完成（部分失败：${errors[0].id}）`,
-            `Hot attach completed (failed: ${errors[0].id})`,
-          ),
-          "warn",
-        );
-      } else {
-        pushToast(t("热附着完成", "Hot attach completed"), "ok");
-      }
-      await refreshAll(false);
-    } catch (err) {
-      pushToast(t(`热附着失败：${formatErrorMessage(err)}`, `Hot attach failed: ${formatErrorMessage(err)}`), "error");
-    } finally {
-      setBusyAttach(false);
-    }
-  };
+  const handleAttachEnabled = () =>
+    runAttachEnabledPlugins(
+      t("正在热附着插件...", "Hot-attaching enabled plugins..."),
+      () => t("热附着完成", "Hot attach completed"),
+      (failedId) =>
+        t(
+          `热附着完成（部分失败：${failedId}）`,
+          `Hot attach completed (failed: ${failedId})`,
+        ),
+      t("热附着失败：", "Hot attach failed: "),
+    );
 
-  const handleStopAllPlugins = async () => {
-    pushToast(t("正在停止全部插件...", "Stopping all plugins..."), "info");
-    try {
-      await ipc.stopAllPlugins();
-      pushToast(t("已停止全部插件", "Stopped all plugins"), "ok");
-      await refreshAll(false);
-    } catch (err) {
-      pushToast(t(`停止失败：${formatErrorMessage(err)}`, `Stop failed: ${formatErrorMessage(err)}`), "error");
-    }
-  };
+  const handleStartEnabledPlugins = () =>
+    runAttachEnabledPlugins(
+      t("正在启动已启用插件...", "Starting enabled plugins..."),
+      () => t("已启动全部启用插件", "Started all enabled plugins"),
+      (failedId) =>
+        t(
+          `启动完成（部分失败：${failedId}）`,
+          `Start completed (failed: ${failedId})`,
+        ),
+      t("启动失败：", "Start failed: "),
+    );
 
   const handleCleanupResiduals = async () => {
     pushToast(t("正在检查并清理残留进程...", "Checking and cleaning residual processes..."), "info");
@@ -774,553 +679,38 @@ export default function App() {
     }
   };
 
-  const handleTogglePlugin = async (pluginId: string, enabled: boolean) => {
-    setBusyPluginId(pluginId);
-    try {
-      await ipc.togglePlugin(pluginId, enabled);
-      pushToast(
-        t(
-          `${pluginId} 已${enabled ? "启用" : "禁用"}`,
-          `${pluginId} ${enabled ? "enabled" : "disabled"}`,
-        ),
-        "ok",
-      );
-      await refreshAll(false);
-    } catch (err) {
-      pushToast(t(`切换失败：${formatErrorMessage(err)}`, `Toggle failed: ${formatErrorMessage(err)}`), "error");
-    } finally {
-      setBusyPluginId(null);
-    }
-  };
+  const installPackagePathRef = useRef(installPackagePath);
+  const localPackageTaskRef = useRef(localPackageTask);
+  const scanModalOpenRef = useRef(scanModalState.open);
+  const pushToastRef = useRef(pushToast);
+  const tRef = useRef(t);
 
-  const handlePluginAction = async (pluginId: string, action: "start" | "stop" | "restart") => {
-    setBusyPluginId(pluginId);
-    const labelMap = {
-      start: t("已启动", "started"),
-      stop: t("已停止", "stopped"),
-      restart: t("已重启", "restarted"),
-    };
-    try {
-      if (action === "start") {
-        await ipc.startPlugin(pluginId, "attach");
-      } else if (action === "stop") {
-        await ipc.stopPlugin(pluginId);
-      } else {
-        await ipc.restartPlugin(pluginId);
-      }
-      pushToast(`${pluginId} ${labelMap[action]}`, "ok");
-      await refreshAll(false);
-    } catch (err) {
-      pushToast(t(`操作失败：${formatErrorMessage(err)}`, `Action failed: ${formatErrorMessage(err)}`), "error");
-    } finally {
-      setBusyPluginId(null);
-    }
-  };
+  useEffect(() => {
+    installPackagePathRef.current = installPackagePath;
+  }, [installPackagePath]);
 
-  const handleSavePluginEntry = async (mode: "create" | "edit", payload: PluginPayload) => {
-    setEditorState((prev) => ({ ...prev, saving: true }));
-    try {
-      await ipc.savePluginEntry(mode, payload);
-      setEditorState({ open: false, initial: null, saving: false });
-      pushToast(
-        mode === "edit" ? t("配置已更新", "Configuration updated") : t("已保存新插件", "Plugin saved"),
-        "ok",
-      );
-      await refreshAll(false);
-      await refreshRemoteMarketplace(false);
-    } catch (err) {
-      setEditorState((prev) => ({ ...prev, saving: false }));
-      pushToast(t(`保存失败：${formatErrorMessage(err)}`, `Save failed: ${formatErrorMessage(err)}`), "error");
-    }
-  };
+  useEffect(() => {
+    localPackageTaskRef.current = localPackageTask;
+  }, [localPackageTask]);
 
-  const handleConfirmDeletePlugin = async () => {
-    if (!deleteTarget) return;
-    const { pluginId, returnToList, deleteFiles } = deleteTarget;
-    setDeleteTarget({ pluginId, returnToList, deleteFiles, busy: true });
-    try {
-      const res = await ipc.deletePluginEntry(pluginId, deleteFiles);
-      setDeleteTarget(null);
-      if (deleteFiles && res.fileDeleteError) {
-        pushToast(
-          t(
-            `已移除 ${pluginId} 配置，但目录删除失败：${res.fileDeleteError}`,
-            `Removed ${pluginId} config, but failed to delete folder: ${res.fileDeleteError}`,
-          ),
-          "warn",
-        );
-      } else if (res.filesDeleted) {
-        pushToast(
-          t(`已移除 ${pluginId} 并删除本地目录`, `Removed ${pluginId} and deleted local folder`),
-          "ok",
-        );
-      } else {
-        pushToast(t(`已移除 ${pluginId}`, `Removed ${pluginId}`), "ok");
-      }
-      if (returnToList) {
-        backFromExternalDetail();
-      }
-      await refreshAll(false);
-      await refreshRemoteMarketplace(false);
-    } catch (err) {
-      setDeleteTarget(null);
-      pushToast(t(`移除失败：${formatErrorMessage(err)}`, `Remove failed: ${formatErrorMessage(err)}`), "error");
-    }
-  };
+  useEffect(() => {
+    scanModalOpenRef.current = scanModalState.open;
+  }, [scanModalState.open]);
 
-  const shouldAutoActivateInstalledPlugin = useCallback(
-    (plugin: { id?: string; enabled?: boolean; autoAttach?: boolean; type?: string } | null | undefined) => {
-      if (!plugin?.id || plugin.enabled === false || plugin.autoAttach === false) return false;
-      if (isCompanionPluginType(plugin.type)) {
-        return (overview?.cdp?.mainProcessCount ?? 0) > 0;
-      }
-      return Boolean(overview?.cdp?.ready);
-    },
-    [overview?.cdp?.mainProcessCount, overview?.cdp?.ready],
-  );
-
-  const performLocalPackageInstall = useCallback(
-    async (packagePath: string, allowLowRisk: boolean) => {
-      pushToast(
-        t(`正在安装插件包 ${basename(packagePath)}...`, `Installing package ${basename(packagePath)}...`),
-        "info",
-      );
-      const res = await ipc.installPluginPackage(packagePath, true, allowLowRisk);
-      const plugin = res.plugin;
-      const label = plugin?.name || plugin?.id || basename(packagePath);
-      let activated = false;
-      let attachErr = "";
-
-      if (shouldAutoActivateInstalledPlugin(plugin)) {
-        try {
-          await ipc.startPlugin(plugin.id, "attach");
-          activated = true;
-        } catch (err) {
-          attachErr = formatErrorMessage(err);
-        }
-      }
-
-      if (activated) {
-        pushToast(t(`已安装并激活插件: ${label}`, `Installed and started plugin: ${label}`), "ok");
-      } else if (attachErr) {
-        pushToast(
-          t(
-            `已安装插件: ${label}（自动激活失败: ${attachErr}）`,
-            `Installed plugin: ${label} (auto-start failed: ${attachErr})`,
-          ),
-          "warn",
-        );
-      } else {
-        pushToast(t(`已安装插件: ${label}`, `Installed plugin: ${label}`), "ok");
-      }
-      await refreshAll(false);
-      await refreshRemoteMarketplace(false);
-    },
-    [pushToast, refreshAll, refreshRemoteMarketplace, shouldAutoActivateInstalledPlugin, t],
-  );
-
-  const installPackagePath = useCallback(
-    async (packagePath: string) => {
-      if (!packagePath) return;
-      try {
-        const scanReport = await ipc.scanLocalPluginPackage(packagePath);
-        if (scanReport.blocked || scanReport.riskLevel === "low") {
-          setScanModalState({
-            open: true,
-            pluginLabel: basename(packagePath),
-            report: scanReport,
-            busy: false,
-            onConfirm: scanReport.blocked
-              ? undefined
-              : async () => {
-                  setScanModalState((prev) => ({ ...prev, busy: true }));
-                  try {
-                    await performLocalPackageInstall(packagePath, true);
-                    setScanModalState({ open: false, pluginLabel: "", report: null, busy: false });
-                  } catch (err) {
-                    setScanModalState((prev) => ({ ...prev, busy: false }));
-                    pushToast(t(`安装失败：${formatErrorMessage(err)}`, `Install failed: ${formatErrorMessage(err)}`), "error");
-                  }
-                },
-          });
-          return;
-        }
-        await performLocalPackageInstall(packagePath, false);
-      } catch (err) {
-        pushToast(t(`安装失败：${formatErrorMessage(err)}`, `Install failed: ${formatErrorMessage(err)}`), "error");
-      }
-    },
-    [performLocalPackageInstall, pushToast, t],
-  );
-
-  const applyInstalledRemoteOptimistically = useCallback(
-    (pluginId: string, installedVersion?: string | null) => {
-      const targetId = pluginId.toLowerCase();
-      setRemoteMarketplace((prev) => {
-        if (!prev) return prev;
-        let changed = false;
-        const plugins = prev.plugins.map((item) => {
-          if (item.id.toLowerCase() !== targetId || item.conflictBlocked) return item;
-          changed = true;
-          return {
-            ...item,
-            installed: true,
-            installedVersion: installedVersion?.trim() || item.version || item.installedVersion,
-            hasUpdate: false,
-            isNew: false,
-            status: "installed" as const,
-          };
-        });
-        if (!changed) return prev;
-        return {
-          ...prev,
-          plugins,
-          updateCount: plugins.filter((p) => p.hasUpdate).length,
-          newPluginCount: plugins.filter((p) => p.isNew).length,
-          uninstalledCount: plugins.filter((p) => !p.installed && !p.conflictBlocked).length,
-        };
-      });
-    },
-    [],
-  );
-
-  const handleCancelRemotePlugin = useCallback(
-    async (pkg: Pick<RemotePluginInfo, "id" | "name">) => {
-      if (!pkg?.id) return;
-      const key = pkg.id.toLowerCase();
-      cancelledRemoteIdsRef.current.add(key);
-      if (updatingAllRemote) {
-        updateAllCancelledRef.current = true;
-      }
-      clearInstallProgress(pkg.id);
-      const label = pkg.name || pkg.id;
-      try {
-        await ipc.cancelRemotePluginInstall(pkg.id);
-      } catch {
-        // non-fatal: local state is already reset and cleanup runs on task unwind
-      }
-      pushToast(
-        t(`已取消下载 ${label} 并清理临时文件`, `Cancelled download for ${label} and cleaned temporary files`),
-        "info",
-      );
-    },
-    [clearInstallProgress, pushToast, t, updatingAllRemote],
-  );
-
-  const performRemotePluginInstall = useCallback(
-    async (pkg: RemotePluginInfo, allowLowRisk: boolean) => {
-      if (!pkg?.id || !pkg?.downloadUrl || remoteInstallInFlightRef.current) return;
-      remoteInstallInFlightRef.current = true;
-      setInstallingRemoteId(pkg.id);
-      const progressKey = pkg.id.toLowerCase();
-      cancelledRemoteIdsRef.current.delete(progressKey);
-      const prevTimer = installDoneTimersRef.current.get(progressKey);
-      if (prevTimer) {
-        window.clearTimeout(prevTimer);
-        installDoneTimersRef.current.delete(progressKey);
-      }
-      setInstallProgressById((prev) => ({
-        ...prev,
-        [progressKey]: { phase: "connecting", percent: 0 },
-      }));
-      const label = pkg.name || pkg.id;
-      const installSource =
-        pkg.tier === "custom"
-          ? `custom-repo:${pkg.sourceRepo.toLowerCase()}`
-          : pkg.tier === "third-party"
-            ? `third-party:${pkg.sourceRepo.toLowerCase()}`
-            : "official";
-      pushToast(t(`正在下载并安装 ${label}...`, `Downloading and installing ${label}...`), "info");
-      try {
-        const res = await ipc.installRemotePlugin(
-          pkg.id,
-          pkg.downloadUrl,
-          pkg.sha256 || undefined,
-          {
-            installSource,
-            upstreamRepo: pkg.upstreamRepo || pkg.sourceRepo || undefined,
-            allowLowRisk,
-          },
-        );
-        if (cancelledRemoteIdsRef.current.has(progressKey)) {
-          clearInstallProgress(pkg.id);
-          return;
-        }
-        const plugin = res.plugin;
-        applyInstalledRemoteOptimistically(pkg.id, plugin?.version || pkg.version);
-        finishInstallWithCheckmark(pkg.id);
-
-        let activated = false;
-        let attachErr = "";
-
-        if (shouldAutoActivateInstalledPlugin(plugin)) {
-          try {
-            await ipc.startPlugin(plugin.id, "attach");
-            activated = true;
-          } catch (err) {
-            attachErr = formatErrorMessage(err);
-          }
-        }
-
-        if (activated) {
-          pushToast(t(`已安装并激活插件: ${label}`, `Installed and started plugin: ${label}`), "ok");
-        } else if (attachErr) {
-          pushToast(
-            t(
-              `已安装插件: ${label}（自动激活失败: ${attachErr}）`,
-              `Installed plugin: ${label} (auto-start failed: ${attachErr})`,
-            ),
-            "warn",
-          );
-        } else {
-          pushToast(
-            pkg.hasUpdate
-              ? t(`已更新插件: ${label}`, `Updated plugin: ${label}`)
-              : t(`已安装插件: ${label}`, `Installed plugin: ${label}`),
-            "ok",
-          );
-        }
-        await Promise.all([refreshAll(false), refreshRemoteMarketplace(false)]);
-      } catch (err) {
-        clearInstallProgress(pkg.id);
-        const errMsg = formatErrorMessage(err);
-        if (!errMsg.includes("INSTALL_CANCELLED") && !cancelledRemoteIdsRef.current.has(progressKey)) {
-          pushToast(t(`远程安装失败：${errMsg}`, `Remote install failed: ${errMsg}`), "error");
-        }
-      } finally {
-        remoteInstallInFlightRef.current = false;
-        setInstallingRemoteId(null);
-      }
-    },
-    [
-      applyInstalledRemoteOptimistically,
-      clearInstallProgress,
-      finishInstallWithCheckmark,
-      pushToast,
-      refreshAll,
-      refreshRemoteMarketplace,
-      shouldAutoActivateInstalledPlugin,
-      t,
-    ],
-  );
-
-  const handleInstallRemotePlugin = useCallback(
-    async (pkg: RemotePluginInfo) => {
-      if (!pkg?.id || !pkg?.downloadUrl || pkg.conflictBlocked || remoteInstallInFlightRef.current) return;
-      if (pkg.tier === "official" && pkg.riskLevel === "high") {
-        const report: SecurityScanReport = {
-          riskLevel: "high",
-          blocked: false,
-          summary: t(
-            "该官方插件包含需额外权限或二进制的能力，已通过仓库维护者人工复核放行；请确认后再安装。",
-            "This official plugin uses extra permissions or binary capabilities and was manually reviewed and approved by the maintainers. Please confirm before installing.",
-          ),
-          externalDomains: pkg.riskFindings.flatMap((f) => f.targets ?? []),
-          findings: pkg.riskFindings,
-          scannedFiles: 0,
-        };
-        setScanModalState({
-          open: true,
-          pluginLabel: pkg.name || pkg.id,
-          pluginId: pkg.id,
-          report,
-          allowConfirmHighRisk: true,
-          busy: false,
-          onConfirm: async () => {
-            setScanModalState((prev) => ({ ...prev, busy: true }));
-            await performRemotePluginInstall(pkg, true);
-            setScanModalState({ open: false, pluginLabel: "", report: null, busy: false });
-          },
-        });
-        return;
-      }
-      if (pkg.tier !== "official" && pkg.riskLevel === "low" && pkg.riskFindings.length > 0) {
-        const report: SecurityScanReport = {
-          riskLevel: "low",
-          blocked: false,
-          summary: t(
-            `第三方插件在自动筛查中发现 ${pkg.riskFindings.length} 项敏感行为提醒`,
-            `Automated scan found ${pkg.riskFindings.length} sensitive behavior notice(s) in this third-party plugin`,
-          ),
-          externalDomains: pkg.riskFindings.flatMap((f) => f.targets ?? []),
-          findings: pkg.riskFindings,
-          scannedFiles: 0,
-        };
-        setScanModalState({
-          open: true,
-          pluginLabel: pkg.name || pkg.id,
-          pluginId: pkg.id,
-          report,
-          busy: false,
-          onConfirm: async () => {
-            setScanModalState((prev) => ({ ...prev, busy: true }));
-            await performRemotePluginInstall(pkg, true);
-            setScanModalState({ open: false, pluginLabel: "", report: null, busy: false });
-          },
-        });
-        return;
-      }
-      await performRemotePluginInstall(pkg, true);
-    },
-    [performRemotePluginInstall, t],
-  );
-
-  const handleUpdateAllRemotePlugins = useCallback(async () => {
-    const updates = (remoteMarketplace?.plugins ?? []).filter(
-      (p) => p.hasUpdate && !p.conflictBlocked,
-    );
-    if (updates.length === 0 || remoteInstallInFlightRef.current) return;
-    remoteInstallInFlightRef.current = true;
-    updateAllCancelledRef.current = false;
-    setUpdatingAllRemote(true);
-    pushToast(
-      t(`正在一键更新 ${updates.length} 个插件...`, `Updating ${updates.length} plugin(s)...`),
-      "info",
-    );
-
-    let okCount = 0;
-    let failCount = 0;
-    let wasCancelled = false;
-    for (const pkg of updates) {
-      if (updateAllCancelledRef.current) {
-        wasCancelled = true;
-        break;
-      }
-      setInstallingRemoteId(pkg.id);
-      const progressKey = pkg.id.toLowerCase();
-      cancelledRemoteIdsRef.current.delete(progressKey);
-      setInstallProgressById((prev) => ({
-        ...prev,
-        [progressKey]: { phase: "connecting", percent: 0 },
-      }));
-      const installSource =
-        pkg.tier === "custom"
-          ? `custom-repo:${pkg.sourceRepo.toLowerCase()}`
-          : pkg.tier === "third-party"
-            ? `third-party:${pkg.sourceRepo.toLowerCase()}`
-            : "official";
-      try {
-        const res = await ipc.installRemotePlugin(
-          pkg.id,
-          pkg.downloadUrl,
-          pkg.sha256 || undefined,
-          {
-            installSource,
-            upstreamRepo: pkg.upstreamRepo || pkg.sourceRepo || undefined,
-            allowLowRisk: true,
-          },
-        );
-        if (cancelledRemoteIdsRef.current.has(progressKey) || updateAllCancelledRef.current) {
-          clearInstallProgress(pkg.id);
-          wasCancelled = true;
-          break;
-        }
-        const plugin = res.plugin;
-        applyInstalledRemoteOptimistically(pkg.id, plugin?.version || pkg.version);
-        finishInstallWithCheckmark(pkg.id);
-        if (shouldAutoActivateInstalledPlugin(plugin)) {
-          await ipc.startPlugin(plugin.id, "attach").catch(() => {});
-        }
-        okCount += 1;
-      } catch (err) {
-        clearInstallProgress(pkg.id);
-        const errMsg = formatErrorMessage(err);
-        if (errMsg.includes("INSTALL_CANCELLED") || cancelledRemoteIdsRef.current.has(progressKey)) {
-          wasCancelled = true;
-          break;
-        }
-        failCount += 1;
-      }
-    }
-    setInstallingRemoteId(null);
-    setUpdatingAllRemote(false);
-    remoteInstallInFlightRef.current = false;
-    updateAllCancelledRef.current = false;
-
-    await Promise.all([refreshAll(false), refreshRemoteMarketplace(false)]);
-    if (wasCancelled) {
-      return;
-    }
-    if (failCount === 0) {
-      pushToast(t(`已全部更新 ${okCount} 个插件`, `Updated all ${okCount} plugin(s)`), "ok");
-    } else {
-      pushToast(
-        t(
-          `更新完成：成功 ${okCount} 个，失败 ${failCount} 个`,
-          `Update finished: ${okCount} succeeded, ${failCount} failed`,
-        ),
-        "warn",
-      );
-    }
-  }, [
-    applyInstalledRemoteOptimistically,
-    clearInstallProgress,
-    finishInstallWithCheckmark,
-    pushToast,
-    refreshAll,
-    refreshRemoteMarketplace,
-    remoteMarketplace,
-    shouldAutoActivateInstalledPlugin,
-    t,
-  ]);
-
-  const handleAddCustomRepo = useCallback(
-    async (repoInput: string, label?: string) => {
-      await ipc.addCustomMarketplaceRepo(repoInput, label);
-      pushToast(t(`已添加私人仓库：${repoInput}`, `Added private repository: ${repoInput}`), "ok");
-      await refreshRemoteMarketplace(true);
-    },
-    [pushToast, refreshRemoteMarketplace, t],
-  );
-
-  const handleRemoveCustomRepo = useCallback(
-    async (repo: string) => {
-      await ipc.removeCustomMarketplaceRepo(repo);
-      pushToast(t(`已移除私人仓库：${repo}`, `Removed private repository: ${repo}`), "info");
-      await refreshRemoteMarketplace(true);
-    },
-    [pushToast, refreshRemoteMarketplace, t],
-  );
-
-  const handleToggleCustomRepo = useCallback(
-    async (repo: string, enabled: boolean) => {
-      await ipc.toggleCustomMarketplaceRepo(repo, enabled);
-      await refreshRemoteMarketplace(true);
-    },
-    [refreshRemoteMarketplace],
-  );
-
-  const handlePreflightThirdParty = useCallback(
-    async (repoInput: string, pluginName: string) => {
-      return ipc.preflightThirdPartySubmission(repoInput, pluginName);
-    },
-    [],
-  );
-
-  const handlePickPackageFile = async () => {
-    try {
-      const filePath = await ipc.pickFile({
-        title: t("选择插件安装包", "Select Plugin Package"),
-        defaultPath: overview?.dataDir || undefined,
-        filters: [
-          { name: t("插件安装包", "Plugin Packages"), extensions: ["zip", "agypkg", "agy-plugin"] },
-        ],
-      });
-      if (filePath) {
-        await installPackagePath(filePath);
-      }
-    } catch (err) {
-      pushToast(t(`选择文件失败：${formatErrorMessage(err)}`, `Failed to pick file: ${formatErrorMessage(err)}`), "error");
-    }
-  };
+  useEffect(() => {
+    pushToastRef.current = pushToast;
+    tRef.current = t;
+  }, [pushToast, t]);
 
   // Tauri v2 Native Drag-and-Drop Listener for .zip / .agypkg / .agy-plugin
   useEffect(() => {
     if (!isTauriRuntime()) return;
+    let disposed = false;
     let unlisten: (() => void) | undefined;
 
     getCurrentWebview()
       .onDragDropEvent((event) => {
+        if (disposed) return;
         const payload = event.payload;
         if (payload.type === "enter") {
           const hasSupported = payload.paths?.some((p) => isSupportedPackagePath(p));
@@ -1329,14 +719,43 @@ export default function App() {
           setTauriDragActive(false);
         } else if (payload.type === "drop") {
           setTauriDragActive(false);
+          const translate = tRef.current;
+          const notify = pushToastRef.current;
+          if (scanModalOpenRef.current) {
+            notify(
+              translate(
+                "请先关闭或处理当前的安全确认窗口，再拖入新的插件包",
+                "Please handle or close the current security notice before dropping another package.",
+              ),
+              "warn",
+            );
+            return;
+          }
+          if (localPackageTaskRef.current) {
+            notify(
+              translate(
+                `正在检测或安装「${localPackageTaskRef.current.fileName}」，请等待完成后再拖入`,
+                `Still checking or installing "${localPackageTaskRef.current.fileName}". Please wait before dropping another package.`,
+              ),
+              "warn",
+            );
+            return;
+          }
           const validPaths = (payload.paths ?? []).filter((p) => isSupportedPackagePath(p));
           if (validPaths.length > 0) {
-            for (const p of validPaths) {
-              installPackagePath(p);
+            if (validPaths.length > 1) {
+              notify(
+                translate(
+                  "一次只能安装一个插件包，将先检测第一个文件",
+                  "Only one plugin package can be installed at a time; checking the first file.",
+                ),
+                "info",
+              );
             }
+            void installPackagePathRef.current(validPaths[0]);
           } else if (payload.paths?.length) {
-            pushToast(
-              t(
+            notify(
+              translate(
                 "仅支持 .zip / .agypkg / .agy-plugin 格式的插件包",
                 "Only .zip / .agypkg / .agy-plugin packages are supported",
               ),
@@ -1346,14 +765,19 @@ export default function App() {
         }
       })
       .then((fn) => {
-        unlisten = fn;
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
       })
       .catch(() => {});
 
     return () => {
+      disposed = true;
       unlisten?.();
     };
-  }, [installPackagePath, pushToast, t]);
+  }, []);
 
   // Update checker
   const handleCheckUpdates = async () => {
@@ -1390,8 +814,7 @@ export default function App() {
   };
 
   const plugins = overview?.plugins ?? [];
-  const marketBadgeCount =
-    (remoteMarketplace?.updateCount ?? 0) + (remoteMarketplace?.newPluginCount ?? 0);
+  const marketBadgeCount = remoteMarketplace?.updateCount ?? 0;
   const selectedExternalRemoteRelease = useMemo(() => {
     if (view.kind !== "ext-detail") return null;
     if (remoteMarketplace) {
@@ -1441,7 +864,6 @@ export default function App() {
           activeNav={activeNav}
           onSelectTab={selectTab}
           externalCount={plugins.length}
-          marketCount={remoteMarketplace ? remoteMarketplace.plugins.length : undefined}
           marketBadgeCount={marketBadgeCount}
           isStatusPage={view.kind === "tab" && view.tab === "status"}
           isBusyAction={
@@ -1501,22 +923,28 @@ export default function App() {
                 remoteMarketplace={remoteMarketplace}
                 isDark={resolvedDark}
                 externalDragActive={tauriDragActive}
+                localPackageTask={localPackageTask}
+                scanModalOpen={scanModalState.open}
                 busyPluginId={busyPluginId}
+                busyStopAll={busyStopAll}
+                busyStartAll={busyAttach}
                 onTogglePlugin={handleTogglePlugin}
                 onPluginAction={handlePluginAction}
+                onStartEnabledPlugins={handleStartEnabledPlugins}
+                onStopAllPlugins={handleStopAllPlugins}
                 onOpenDetail={(pluginId) => openExternalDetail(pluginId, "external")}
-                onOpenCreateModal={() =>
-                  setEditorState({
-                    open: true,
-                    initial: { mode: "create", plugin: null },
-                    saving: false,
-                  })
-                }
                 onPickPackageFile={handlePickPackageFile}
-                onDropPackagePaths={(paths) => {
-                  for (const p of paths) {
-                    installPackagePath(p);
-                  }
+                onDropPackageFiles={(files) => {
+                  void handleDropPackageFiles(files);
+                }}
+                onUnsupportedPackageDrop={() => {
+                  pushToast(
+                    t(
+                      "仅支持 .zip / .agypkg / .agy-plugin 格式的插件包",
+                      "Only .zip / .agypkg / .agy-plugin packages are supported",
+                    ),
+                    "warn",
+                  );
                 }}
                 onOpenMarketplace={() => selectTab("market")}
               />
@@ -1526,6 +954,12 @@ export default function App() {
               <MarketplacePage
                 remoteMarketplace={remoteMarketplace}
                 loadingRemote={loadingMarketplace}
+                mcpMarketplace={mcpMarketplace}
+                loadingMcp={loadingMcpMarketplace}
+                skillMarketplace={skillMarketplace}
+                loadingSkill={loadingSkillMarketplace}
+                installingSkillId={installingSkillId}
+                contextBudget={contextBudget}
                 installingRemoteId={installingRemoteId}
                 installProgressById={installProgressById}
                 updatingAllRemote={updatingAllRemote}
@@ -1533,14 +967,33 @@ export default function App() {
                 tier={marketTier}
                 onChangeTier={setMarketTier}
                 onInstallRemote={handleInstallRemotePlugin}
+                onUninstallRemote={(pkg) =>
+                  setDeleteTarget({
+                    pluginId: pkg.id,
+                    returnToList: false,
+                    deleteFiles: true,
+                    busy: false,
+                  })
+                }
                 onCancelRemote={handleCancelRemotePlugin}
                 onUpdateAllRemote={handleUpdateAllRemotePlugins}
                 onRefreshRemote={() => refreshRemoteMarketplace(true)}
+                onRefreshMcp={() => {
+                  void refreshMcpMarketplace(true);
+                  void refreshContextBudget();
+                }}
+                onInstallMcp={handleInstallMarketplaceMcp}
+                onUninstallMcp={handleUninstallMarketplaceMcp}
+                uninstallingMcpId={uninstallingMcpId}
+                onRefreshSkill={() => {
+                  void refreshSkillMarketplace(true);
+                  void refreshContextBudget();
+                }}
+                onInstallSkill={handleInstallMarketplaceSkill}
+                onUninstallSkill={handleUninstallMarketplaceSkill}
+                uninstallingSkillId={uninstallingSkillId}
                 onOpenExternalUrl={(url) => handleOpenUpdateUrl(url)}
                 onOpenDetail={openMarketPluginDetail}
-                onAddCustomRepo={handleAddCustomRepo}
-                onRemoveCustomRepo={handleRemoveCustomRepo}
-                onToggleCustomRepo={handleToggleCustomRepo}
                 onPreflightThirdParty={handlePreflightThirdParty}
               />
             )}
@@ -1672,60 +1125,12 @@ export default function App() {
       </main>
 
       {/* Modals & Floating Overlays */}
-      <PluginEditorModal
-        open={editorState.open}
-        initial={editorState.initial}
-        saving={editorState.saving}
-        onClose={() => setEditorState({ open: false, initial: null, saving: false })}
-        onSubmit={handleSavePluginEntry}
-      />
-
-      <ConfirmModal
-        open={Boolean(deleteTarget)}
-        title={t("确认移除插件", "Remove Plugin")}
-        description={
-          deleteTarget
-            ? t(
-                `确定移除「${deleteTarget.pluginId}」并停止其关联的外部插件进程吗？`,
-                `Remove "${deleteTarget.pluginId}" and stop its associated external plugin process?`,
-              )
-            : ""
-        }
-        confirmLabel={t("确认移除", "Remove")}
-        busy={deleteTarget?.busy ?? false}
-        checkboxLabel={
-          deleteTarget
-            ? t(
-                `同时删除本地插件目录文件 (plugins/${deleteTarget.pluginId})`,
-                `Also delete local plugin folder (plugins/${deleteTarget.pluginId})`,
-              )
-            : undefined
-        }
-        checkboxHint={t(
-          "勾选后将永久删除该插件在本地 plugins 目录下的所有文件",
-          "Permanently deletes all files in this plugin's local plugins directory",
-        )}
-        checkboxChecked={deleteTarget?.deleteFiles ?? false}
-        onCheckboxChange={(checked) =>
-          setDeleteTarget((prev) => (prev ? { ...prev, deleteFiles: checked } : null))
-        }
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={handleConfirmDeletePlugin}
-      />
-
-      <SecurityScanModal
-        open={scanModalState.open}
-        pluginLabel={scanModalState.pluginLabel}
-        pluginId={scanModalState.pluginId}
-        report={scanModalState.report}
-        allowConfirmHighRisk={Boolean(scanModalState.allowConfirmHighRisk)}
-        busy={scanModalState.busy}
-        onCancel={() => {
-          if (!scanModalState.busy) {
-            setScanModalState({ open: false, pluginLabel: "", report: null, busy: false });
-          }
-        }}
-        onConfirmInstall={scanModalState.onConfirm}
+      <PluginSharedModals
+        deleteTarget={deleteTarget}
+        onChangeDeleteTarget={setDeleteTarget}
+        onConfirmDelete={handleConfirmDeletePlugin}
+        scanModalState={scanModalState}
+        onCloseScanModal={closeScanModal}
       />
 
       <FloatingUpdateBanner

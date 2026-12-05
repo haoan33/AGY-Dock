@@ -6,6 +6,33 @@ import zlib from 'node:zlib';
 import { scanZipBuffer } from './scan-plugin.mjs';
 
 const MAX_PLUGIN_ARCHIVE_BYTES = 100 * 1024 * 1024;
+export const VALID_PLUGIN_CATEGORY_CODES = new Set([
+  'ui',
+  'i18n',
+  'monitor',
+  'docs',
+  'fun',
+  'utility',
+]);
+
+export function normalizePluginCategories(manifest) {
+  if (!manifest || typeof manifest !== 'object') return [];
+  const rawList = Array.isArray(manifest.categories)
+    ? manifest.categories
+    : typeof manifest.category === 'string'
+      ? [manifest.category]
+      : [];
+  const seen = new Set();
+  const result = [];
+  for (const item of rawList) {
+    if (typeof item !== 'string') continue;
+    const code = item.trim().toLowerCase();
+    if (!code || !VALID_PLUGIN_CATEGORY_CODES.has(code) || seen.has(code)) continue;
+    seen.add(code);
+    result.push(code);
+  }
+  return result;
+}
 
 function parseIssueFormFields(body) {
   const fields = {};
@@ -245,18 +272,20 @@ async function main() {
   const sha256 = createHash('sha256').update(zipBuf).digest('hex');
   const scanReport = scanZipBuffer(zipBuf);
 
+  const officialCatalog = JSON.parse(fs.readFileSync('plugins-catalog.json', 'utf8'));
+  const officialIds = new Set((officialCatalog.plugins || []).map((p) => String(p.id || '').toLowerCase()));
+
   const rawId = String(manifest.id || '').trim();
+  const isRetainedOfficialId = track === 'official' && officialIds.has(rawId.toLowerCase());
   const slugPart = rawId.includes('.') ? rawId.split('.').slice(1).join('.') : rawId;
-  const lockedId = `${ownerLower}.${slugPart}`;
+  const lockedId = isRetainedOfficialId ? rawId : `${ownerLower}.${slugPart}`;
   if (!/^[a-z0-9][a-z0-9._-]{1,63}$/i.test(lockedId) || lockedId.endsWith('.') || lockedId.includes('..')) {
     throw new Error(`生成后的插件 ID (${lockedId}) 不符合规范`);
   }
-  if (rawId.toLowerCase() !== lockedId.toLowerCase()) {
+  if (!isRetainedOfficialId && rawId.toLowerCase() !== lockedId.toLowerCase()) {
     throw new Error(`压缩包 agy-plugin.json 中的 id (${rawId}) 必须与仓库前缀一致 (${lockedId})`);
   }
 
-  const officialCatalog = JSON.parse(fs.readFileSync('plugins-catalog.json', 'utf8'));
-  const officialIds = new Set((officialCatalog.plugins || []).map((p) => String(p.id || '').toLowerCase()));
   if (track === 'third-party' && officialIds.has(lockedId.toLowerCase())) {
     throw new Error(`插件 ID (${lockedId}) 与官方商店已有插件冲突，禁止上架第三方市场`);
   }
@@ -278,12 +307,14 @@ async function main() {
     process.exit(2);
   }
 
+  const categories = normalizePluginCategories(manifest);
   const entry = {
     id: lockedId,
     name: pluginNameInput || String(manifest.name || lockedId).trim(),
     version: resultMeta.version,
     author: authorInput || String(manifest.author || repo.split('/')[0]).trim(),
     description: descInput || String(manifest.description || '').trim(),
+    ...(categories.length > 0 ? { categories } : {}),
     type: String(manifest.type || 'custom-cdp').trim(),
     downloadUrl: assetInfo.downloadUrl,
     homepage: String(manifest.homepage || `https://github.com/${repo}`).trim(),

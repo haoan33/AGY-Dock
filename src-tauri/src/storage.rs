@@ -1,13 +1,12 @@
 use crate::detector;
 use crate::models::{StorageDeleteResult, StorageNode, StorageScanProgress, StorageTreeResponse};
 use crate::paths::ManagerPaths;
-use chrono::{DateTime, Local, TimeZone};
+use chrono::DateTime;
 use regex::Regex;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -2466,22 +2465,6 @@ fn validate_session_ids(ids: &[String]) -> Vec<String> {
     out
 }
 
-fn write_bytes_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    fs::create_dir_all(parent)?;
-    let tmp = path.with_file_name(format!(
-        ".{}.tmp.{}",
-        path.file_name().and_then(|s| s.to_str()).unwrap_or("file"),
-        std::process::id()
-    ));
-    {
-        let mut f = fs::File::create(&tmp)?;
-        f.write_all(data)?;
-        f.sync_all()?;
-    }
-    fs::rename(&tmp, path)
-}
-
 // ---------------------------------------------------------------------------
 // Lossless protobuf parser/filter for agyhub_summaries_proto.pb
 // ---------------------------------------------------------------------------
@@ -2624,7 +2607,7 @@ fn remove_sessions_from_agyhub_proto(pb_path: &Path, session_ids: &[String]) -> 
     if !removed {
         return false;
     }
-    write_bytes_atomic(pb_path, &kept).is_ok()
+    crate::config::write_bytes_atomic(pb_path, &kept).is_ok()
 }
 
 fn sqlite_table_columns(conn: &Connection, table: &str) -> HashSet<String> {
@@ -2804,7 +2787,7 @@ fn remove_sessions_from_app_storage_json(appdata_root: &Path, session_ids: &[Str
     let Ok(serialized) = serde_json::to_string_pretty(&data) else {
         return false;
     };
-    write_bytes_atomic(&storage_file, serialized.as_bytes()).is_ok()
+    crate::config::write_bytes_atomic(&storage_file, serialized.as_bytes()).is_ok()
 }
 
 fn sync_remove_session_indexes(roots: &[StorageRoot], session_ids: &[String]) -> (bool, bool, bool) {
@@ -3110,19 +3093,6 @@ pub fn clean_orphan_summaries(snapshot: &StorageScanSnapshot) -> StorageDeleteRe
         0
     };
     res
-}
-
-pub fn idle_age_days(mtime: f64, now_opt: Option<f64>) -> Option<i64> {
-    if mtime <= 0.0 {
-        return None;
-    }
-    let ref_ts = now_opt.unwrap_or_else(now_ts);
-    let item_dt = Local.timestamp_opt(mtime as i64, 0).single();
-    let ref_dt = Local.timestamp_opt(ref_ts as i64, 0).single();
-    match (item_dt, ref_dt) {
-        (Some(idt), Some(rdt)) => Some((rdt.date_naive() - idt.date_naive()).num_days().max(0)),
-        _ => Some(((ref_ts - mtime) / 86400.0).floor().max(0.0) as i64),
-    }
 }
 
 #[cfg(test)]

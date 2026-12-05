@@ -488,18 +488,23 @@ export function scanZipBuffer(buffer) {
       if (OUTBOUND_NET_API_RE.test(codeText)) {
         const fileDomains = [];
         for (const line of codeText.split(/\r?\n/)) {
-          if (isUrlOnlyForBrowserOpen(codeText, line)) continue;
+          if (!line.includes('://')) continue;
+          const lineHosts = [];
           URL_RE.lastIndex = 0;
           let match;
           while ((match = URL_RE.exec(line)) !== null) {
             const host = String(match[1] || '').trim().toLowerCase();
-            if (host && !isIgnoredDomain(host)) {
-              if (!externalDomainSet.has(host)) {
-                externalDomainSet.add(host);
-                externalDomains.push(host);
-              }
-              if (!fileDomains.includes(host)) fileDomains.push(host);
+            if (host && !isIgnoredDomain(host) && !lineHosts.includes(host)) {
+              lineHosts.push(host);
             }
+          }
+          if (lineHosts.length === 0 || isUrlOnlyForBrowserOpen(codeText, line)) continue;
+          for (const host of lineHosts) {
+            if (!externalDomainSet.has(host)) {
+              externalDomainSet.add(host);
+              externalDomains.push(host);
+            }
+            if (!fileDomains.includes(host)) fileDomains.push(host);
           }
         }
         if (fileDomains.length > 0) {

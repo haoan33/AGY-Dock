@@ -37,7 +37,6 @@
   --log-bg: #FAFBFD;
   --log-text: #1F242D;
   --sage: #588276;
-  --sage-hover: #466e62;
   --sage-bg: rgba(88, 130, 118, 0.11);
   --sage-border: rgba(88, 130, 118, 0.28);
   --badge-fill: #588276;
@@ -98,7 +97,6 @@
   --log-bg: #0A0D12;
   --log-text: #DCE3EC;
   --sage: #8eb2a6;
-  --sage-hover: #a6c9bd;
   --sage-bg: rgba(142, 178, 166, 0.15);
   --sage-border: rgba(142, 178, 166, 0.30);
   --badge-fill: #8eb2a6;
@@ -409,6 +407,42 @@
   }
 
   .agy-btn-danger-ghost:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .agy-btn-ok-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background-color: var(--ok-bg);
+    color: var(--ok);
+    border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent);
+    border-radius: 9px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease, opacity 140ms ease;
+    white-space: nowrap;
+  }
+
+  .agy-btn-ok-ghost:hover:not(:disabled) {
+    border-color: var(--ok);
+  }
+
+  .agy-btn-ok-ghost:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .agy-btn-ok-ghost:focus-visible {
+    outline: 2px solid var(--ok);
+    outline-offset: 2px;
+  }
+
+  .agy-btn-ok-ghost:disabled {
     opacity: 0.55;
     cursor: not-allowed;
   }

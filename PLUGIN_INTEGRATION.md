@@ -58,7 +58,8 @@ To distribute a plugin for one-click install (drag-and-drop in **My Plugins** or
 
 #### Plugin ID Naming Rule
 - Format: `^[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}$` (cannot contain `..` or end with `.`).
-- **Community / Third-Party Requirement**: Every third-party plugin **MUST** use `<github-owner>.<slug>` in lowercase owner format (for example, `alice.subagent-cleaner`), matching the owner of the GitHub repository that hosts its releases. Legacy first-party IDs (`office-viewer`, `antigravity-hans`, `agy-telemetry`, `agy-quota-badge`, `agy-pixel-pets`, `obsidian-prism-lite`) remain reserved.
+- **Standard Requirement (New Official & Third-Party Plugins)**: Every new plugin **MUST** use `<github-owner>.<slug>` in lowercase owner format (for example, `alice.subagent-cleaner` or `antigravity-dock-plugins-community.context-mode`), matching the GitHub user or organization of the standalone repository that hosts its releases.
+- **Legacy Official Plugin ID Retention**: Existing official plugins (`office-viewer`, `antigravity-hans`, `agy-telemetry`, `agy-quota-badge`, `agy-pixel-pets`, `obsidian-prism-lite`, `aembers.gemineko-hive`, `haoan33.agy-beautify`) **retain their original IDs** for seamless in-place upgrades while their standalone repositories live under the `antigravity-dock-plugins-community` organization.
 
 ---
 
@@ -76,6 +77,7 @@ When a user installs your `.zip` package, AGY Dock validates `agy-plugin.json` (
 | `version` | `string` | **Recommended** | Strict semantic version without leading `v` or prerelease tags (e.g., `"1.0.0"`). Required for clean Marketplace sync. |
 | `author` | `string` | **Recommended** | Author or maintainer name (`"Name"` or `{"name": "Name"}`). |
 | `description` | `string` | **Recommended** | Concise one-line plain-text summary (HTML/script tags disallowed). |
+| `categories` | `string[]` | **Recommended** | One or more standardized category codes (`"ui"`, `"i18n"`, `"monitor"`, `"docs"`, `"fun"`, `"utility"`). A plugin may belong to multiple categories and will appear in every matching Marketplace category filter. |
 | `homepage` | `string` | No | Upstream GitHub repository or project URL (`https://...`). Also reads `repository`. |
 | `type` | `string` | No (default `"custom-cdp"`) | `"node-cdp"`, `"custom-cdp"`, `"node-companion"`, `"ps-companion"`, or `"py-companion"`. |
 | `command` | `string` | **Yes** | Script interpreter command (`"node"`, `"powershell"`, `"python"`, etc.). Non-interpreter `.exe` binaries are rejected. |
@@ -89,7 +91,19 @@ When a user installs your `.zip` package, AGY Dock validates `agy-plugin.json` (
 | `hasSettings` | `boolean` | No | Explicitly enables (`true`) or disables (`false`) the manager settings tab. Defaults to `true` when `settingsEntry` exists in `plugins/<id>/`. |
 | `settingsEntry` | `string` | No (default `"settings.html"`) | Relative path inside `plugins/<id>/` to the self-contained HTML settings page (must end with `.html` or `.htm`, no `..`). |
 
-*Note:* AGY Dock also manages `installSource` (`"official"`, `"third-party:<repo>"`, `"custom-repo:<repo>"`, or `"local-file"`) and `upstreamRepo` inside `plugins.json` to enforce source-lock update protection.
+*Note:* AGY Dock also manages `installSource` (`"official"`, `"third-party:<repo>"`, or `"local-file"`) and `upstreamRepo` inside `plugins.json` to enforce source-lock update protection.
+
+#### Standard Plugin Category Codes (`categories`)
+Use one or more lowercase codes from the table below in `agy-plugin.json`. AGY Dock inspects `categories` and automatically displays your plugin under each matching category in the Marketplace filter (unknown or duplicate codes are ignored/deduplicated):
+
+| Code | Chinese Name | English Name | Typical Plugins |
+| :--- | :--- | :--- | :--- |
+| `ui` | 界面美化 | UI & Themes | Themes, visual styling, wallpapers, glass/optical effects, layout polish |
+| `i18n` | 汉化翻译 | Localization & Translate | Dynamic UI localization, selection translation, thought translation |
+| `monitor` | 监控统计 | Monitoring & Telemetry | Token/context telemetry, quota badges, usage dashboards |
+| `docs` | 文档预览 | Document Preview | Office (Word/Excel/PPT), PDF, and rich file preview panels |
+| `fun` | 趣味桌宠 | Pets & Fun | Desktop pets, companions, easter eggs, voices, stickers |
+| `utility` | 效率工具 | Productivity & Tools | Subagent cleaners, workflow enhancers, productivity helpers |
 
 #### Supported Argument Placeholders
 Strings inside `launchArgs` and `attachArgs` support runtime substitution:
@@ -107,6 +121,7 @@ Strings inside `launchArgs` and `attachArgs` support runtime substitution:
   "version": "1.0.0",
   "author": "alice",
   "description": "Displays a lightweight status HUD inside Antigravity via CDP.",
+  "categories": ["monitor", "ui"],
   "homepage": "https://github.com/alice/example-hud",
   "type": "node-cdp",
   "command": "node",
@@ -130,6 +145,7 @@ Strings inside `launchArgs` and `attachArgs` support runtime substitution:
   "version": "1.0.0",
   "author": "alice",
   "description": "Detects and cleans up hung Antigravity subagent child processes via the safe manager bridge.",
+  "categories": ["utility"],
   "homepage": "https://github.com/alice/subagent-cleaner",
   "type": "node-companion",
   "command": "node",
@@ -355,7 +371,11 @@ Before packaging your adapted plugin, run a quick text search across your staged
 
 ## Part 3: Security Screening & Publishing to the AGY Dock Marketplace
 
-AGY Dock uses a **Dual-Track Marketplace** (**Official Marketplace** + **Third-Party Marketplace**), plus support for **Custom Private Repositories**.
+AGY Dock uses a strict **Dual-Track Marketplace** with **only two marketplace distribution tracks**:
+1. **Official Marketplace (`plugins-catalog.json`)** — Manual review + automated release sync from each plugin's standalone GitHub repository.
+2. **Third-Party Marketplace (`third-party-catalog.json`)** — Automated security screening + automated release sync from each plugin's standalone GitHub repository.
+
+> **Standalone Repository Rule**: Every marketplace plugin—official or third-party—is hosted in its own standalone GitHub repository (official community-maintained plugins live under [`antigravity-dock-plugins-community`](https://github.com/antigravity-dock-plugins-community)). The main `haoan33/AGY-Dock` repository only distributes AGY Dock itself and no longer hosts plugin release archives. Private/custom repository feeds are not supported; local-only testing uses drag-and-drop `.zip` installation in **My Plugins**.
 
 ---
 
@@ -439,18 +459,15 @@ You can submit in either of two ways:
 - **`none` / `low`**: Automatically committed and published to `third-party-catalog.json` within minutes (with risk/domain disclosures for `low`).
 - **`high`**: Automatically blocked; the bot comments on your Issue with exact file names and findings so you can clean them up and resubmit.
 
-#### Option B: Official Marketplace (`plugins-catalog.json`) — Manual Review
+#### Option B: Official Marketplace (`plugins-catalog.json`) — Manual Review + Auto-Sync
 
-Best for verified plugins, featured integrations, or plugins requiring maintainer source audit.
+Best for official community plugins (hosted under `antigravity-dock-plugins-community`), featured integrations, or plugins requiring maintainer source audit.
 
-1. Open a new issue in `haoan33/AGY-Dock` using the **Official Marketplace Submission** template (`.github/ISSUE_TEMPLATE/submit-official-plugin.yml`).
-2. Fill in `repo`, `plugin_name`, and optional `author` / `description`.
-3. Automation scans your latest Release `.zip` and opens a **Pull Request** against `plugins-catalog.json`.
-4. Once the repository maintainer reviews and merges the PR, your plugin appears in the **Official Marketplace** for all AGY Dock users.
-
-#### Option C: Custom Private Repositories (Self-Hosted)
-
-Users can also paste any public GitHub repository (`owner/repo` or full URL) directly under **Third-Party Marketplace → Custom Repositories** in AGY Dock. The client still enforces `<owner>.<slug>` normalization, official ID conflict protection, source-lock rules, and local static security scanning before installing.
+1. Host the plugin in its own standalone public GitHub repository (for example, `antigravity-dock-plugins-community/<plugin-repo>` or the upstream author's repository) and publish a stable GitHub Release with `<id>-v<version>.zip`.
+2. Open a new issue in `haoan33/AGY-Dock` using the **Official Marketplace Submission** template (`.github/ISSUE_TEMPLATE/submit-official-plugin.yml`).
+3. Fill in `repo`, `plugin_name`, and optional `author` / `description`.
+4. Automation scans your latest Release `.zip` and opens a **Pull Request** against `plugins-catalog.json`.
+5. Once the repository maintainer reviews and merges the PR, your plugin appears in the **Official Marketplace** for all AGY Dock users, and future releases in that standalone repository sync automatically just like Third-Party Marketplace plugins. *(Previously published official plugins keep their legacy IDs when migrated to standalone repositories under `antigravity-dock-plugins-community` so existing users upgrade seamlessly.)*
 
 ---
 
@@ -481,6 +498,8 @@ Both `plugins-catalog.json` and `third-party-catalog.json` use the following for
 | `plugins[].version` | `string` | Strict SemVer string (`"1.0.0"`). |
 | `plugins[].author` | `string` | Author or maintainer attribution. |
 | `plugins[].description` | `string` | Concise plain-text summary. |
+| `plugins[].categories` | `string[]` | Standardized category codes (`ui`, `i18n`, `monitor`, `docs`, `fun`, `utility`). |
+| `plugins[].kind` | `string` | Optional marketplace resource type (`"plugin"`, `"skill"`, or `"mcp"`; defaults to `"plugin"`). |
 | `plugins[].type` | `string` | Runtime category (`node-cdp`, `custom-cdp`, `node-companion`, `ps-companion`, `py-companion`). |
 | `plugins[].downloadUrl` | `string` | HTTPS release asset URL (`github.com` / `objects.githubusercontent.com` / `raw.githubusercontent.com` / `codeload.github.com`). |
 | `plugins[].homepage` | `string` | Upstream GitHub repo or project URL. |

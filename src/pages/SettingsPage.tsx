@@ -103,6 +103,7 @@ export function SettingsPage({
   const [minimizeToTray, setMinimizeToTray] = useState(true);
   const [autoCleanupOnExit, setAutoCleanupOnExit] = useState(true);
   const [stopPluginsOnExit, setStopPluginsOnExit] = useState(true);
+  const [agySidebarHubEnabled, setAgySidebarHubEnabled] = useState(true);
 
   useEffect(() => {
     if (!overview || dirty) return;
@@ -127,6 +128,7 @@ export function SettingsPage({
     setMinimizeToTray(overview.ui?.minimizeToTray !== false);
     setAutoCleanupOnExit(overview.lifecycle?.autoCleanupOnExit !== false);
     setStopPluginsOnExit(overview.lifecycle?.stopPluginsOnExit !== false);
+    setAgySidebarHubEnabled(overview.ui?.agySidebarHubEnabled !== false);
   }, [overview, dirty, t]);
 
   const handleDetectAgy = async () => {
@@ -268,7 +270,7 @@ export function SettingsPage({
       };
       await ipc.saveLifecycleConfig(lifecyclePayload);
 
-      await ipc.saveUiPreferences({ minimizeToTray });
+      await ipc.saveUiPreferences({ minimizeToTray, agySidebarHubEnabled });
       setDirty(false);
       onToast(t("设置已保存", "Settings saved"), "ok");
       onRefresh();
@@ -650,12 +652,12 @@ export function SettingsPage({
         </section>
 
         {/* Card 6: Window & Lifecycle */}
-        <section className="agy-card p-5">
+        <section className="agy-card p-5 pb-3">
           <h3 className="text-[13.5px] font-semibold text-[var(--text-primary)]">
             {t("窗口与生命周期", "Window & Lifecycle")}
           </h3>
-          <div className="mt-3 space-y-2.5">
-            <label className="flex cursor-pointer items-center justify-between gap-4 text-[13px] text-[var(--text-primary)]">
+          <div className="mt-2 divide-y divide-[var(--border-hairline)]">
+            <label className="flex min-h-[54px] cursor-pointer items-center justify-between gap-4 py-2.5 text-[13px] text-[var(--text-primary)]">
               <span>{t("关闭窗口时最小化到系统托盘", "Minimize to system tray when closing window")}</span>
               <SpringSwitch
                 checked={minimizeToTray}
@@ -667,7 +669,7 @@ export function SettingsPage({
               />
             </label>
 
-            <label className="flex cursor-pointer items-center justify-between gap-4 text-[13px] text-[var(--text-primary)]">
+            <label className="flex min-h-[54px] cursor-pointer items-center justify-between gap-4 py-2.5 text-[13px] text-[var(--text-primary)]">
               <span>
                 {t(
                   "Antigravity 退出后自动清理残留伴生进程 (Sidecar / language_server)",
@@ -684,7 +686,7 @@ export function SettingsPage({
               />
             </label>
 
-            <label className="flex cursor-pointer items-center justify-between gap-4 text-[13px] text-[var(--text-primary)]">
+            <label className="flex min-h-[54px] cursor-pointer items-center justify-between gap-4 py-2.5 text-[13px] text-[var(--text-primary)]">
               <span>
                 {t(
                   "Antigravity 退出时同步停止全部托管插件",
@@ -695,6 +697,31 @@ export function SettingsPage({
                 checked={stopPluginsOnExit}
                 onChange={(checked) => {
                   setStopPluginsOnExit(checked);
+                  setDirty(true);
+                }}
+                disabled={saving}
+              />
+            </label>
+
+            <label className="flex min-h-[54px] cursor-pointer items-center justify-between gap-4 py-2.5 text-[13px] text-[var(--text-primary)]">
+              <div className="min-w-0">
+                <div>
+                  {t(
+                    "在 Antigravity 左边栏显示「插件中心」",
+                    'Show "Plugin Hub" in Antigravity sidebar',
+                  )}
+                </div>
+                <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--text-muted)]">
+                  {t(
+                    "无需先打开 AGY Dock，也能直接在 Antigravity 内逛市场与管理插件",
+                    "Browse the marketplace and manage plugins inside Antigravity even when AGY Dock is closed",
+                  )}
+                </p>
+              </div>
+              <SpringSwitch
+                checked={agySidebarHubEnabled}
+                onChange={(checked) => {
+                  setAgySidebarHubEnabled(checked);
                   setDirty(true);
                 }}
                 disabled={saving}

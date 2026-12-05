@@ -331,18 +331,13 @@ export function StatusPage({
               <h1 className="truncate text-[16.5px] font-bold tracking-tight text-[var(--text-primary)]">
                 {heroTitle}
               </h1>
-              {overview && (
+              {overview && runningPlugins.length > 0 && (
                 <div className="hidden items-center gap-1.5 sm:flex">
-                  <StatusPill tone={overview.versionDllExists ? "ok" : "muted"}>
-                    version.dll
+                  <StatusPill tone="muted">
+                    {totalMem > 0
+                      ? formatBytes(totalMem)
+                      : t(`${runningPlugins.length} 活跃`, `${runningPlugins.length} active`)}
                   </StatusPill>
-                  {runningPlugins.length > 0 && (
-                    <StatusPill tone="muted">
-                      {totalMem > 0
-                        ? formatBytes(totalMem)
-                        : t(`${runningPlugins.length} 活跃`, `${runningPlugins.length} active`)}
-                    </StatusPill>
-                  )}
                 </div>
               )}
             </div>

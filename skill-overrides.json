@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "description": "人工精校的官方大厂 Skill 中文名称、简介与分类覆盖表，自动同步时永不覆盖。",
+  "overrides": {
+    "anthropics/skills/pdf": {
+      "nameZh": "PDF 全能处理",
+      "descriptionZh": "读取、提取表格与文字、合并拆分、旋转、加水印、生成与填写 PDF 文档。",
+      "categories": ["docs"]
+    },
+    "anthropics/skills/docx": {
+      "nameZh": "Word 文档处理",
+      "descriptionZh": "创建、编辑、排版 Word (.docx) 文档，支持批注、修订与格式保留。",
+      "categories": ["docs"]
+    },
+    "anthropics/skills/pptx": {
+      "nameZh": "PPT 演示文稿制作",
+      "descriptionZh": "创建、修改与美化 PowerPoint (.pptx) 幻灯片与图表排版。",
+      "categories": ["docs", "design"]
+    },
+    "anthropics/skills/xlsx": {
+      "nameZh": "Excel 表格分析与生成",
+      "descriptionZh": "读取、整理、公式计算并生成规范排版的 Excel (.xlsx) 表格。",
+      "categories": ["docs"]
+    },
+    "anthropics/skills/frontend-design": {
+      "nameZh": "高质感前端界面设计",
+      "descriptionZh": "打造更有辨识度与美感的网页界面，避免千篇一律的模板味。",
+      "categories": ["frontend", "design"]
+    },
+    "anthropics/skills/canvas-design": {
+      "nameZh": "海报与平面视觉设计",
+      "descriptionZh": "创作原创风格的高清海报、展板和静帧视觉作品（PNG / PDF）。",
+      "categories": ["design"]
+    },
+    "anthropics/skills/theme-factory": {
+      "nameZh": "主题配色与字体工坊",
+      "descriptionZh": "为幻灯片、报告、文档和网页套用或定制成套配色与字体主题。",
+      "categories": ["design", "frontend"]
+    },
+    "anthropics/skills/skill-creator": {
+      "nameZh": "Skill 创建向导",
+      "descriptionZh": "手把手创建、规范化与优化自定义 Agent Skill 文件夹和说明文档。",
+      "categories": ["dev", "workflow"]
+    },
+    "anthropics/skills/mcp-builder": {
+      "nameZh": "MCP 服务开发指南",
+      "descriptionZh": "从零设计并开发高质量的 MCP 工具服务（支持 Python 与 TypeScript）。",
+      "categories": ["dev", "ai"]
+    },
+    "anthropics/skills/doc-coauthoring": {
+      "nameZh": "文档协作共创流程",
+      "descriptionZh": "结构化协作撰写方案文档、需求说明与技术报告。",
+      "categories": ["docs", "workflow"]
+    },
+    "vercel-labs/agent-skills/react-best-practices": {
+      "nameZh": "React / Next.js 性能最佳实践",
+      "descriptionZh": "Vercel 官方整理的 React 与 Next.js 性能优化清单与代码审查标准。",
+      "categories": ["frontend", "dev"]
+    },
+    "vercel-labs/agent-skills/web-design-guidelines": {
+      "nameZh": "网页界面体验审查规范",
+      "descriptionZh": "按照高标准检查网页交互细节、可访问性与界面排版质量。",
+      "categories": ["frontend", "design"]
+    },
+    "vercel-labs/agent-skills/deploy-to-vercel": {
+      "nameZh": "一键部署到 Vercel",
+      "descriptionZh": "引导将前端或全栈项目快速构建、配置并发布到 Vercel 平台。",
+      "categories": ["cloud", "frontend"]
+    }
+  }
+}

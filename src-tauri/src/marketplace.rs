@@ -1,12 +1,13 @@
 use crate::config::{is_valid_plugin_id, load_config, save_config};
 use crate::models::{
-    AppConfig, CustomMarketplaceRepo, InstallPackageResult, MarketplaceConfig, PluginConfigEntry,
+    AppConfig, InstallPackageResult, MarketplaceConfig, PluginConfigEntry,
     RemoteInstallProgress, RemoteMarketplaceResult, RemotePluginInfo, SecurityFinding,
     ThirdPartyPreflightResult, APP_VERSION, DEFAULT_MARKETPLACE_REPO,
 };
 use crate::paths::ManagerPaths;
 use crate::plugins::{
-    discover_local_plugins, install_plugin_package_bytes_with_policy_and_cancel,
+    discover_local_plugins, extract_plugin_categories,
+    install_plugin_package_bytes_with_policy_and_cancel, normalize_plugin_categories_list,
     read_manifest_from_zip, read_plugin_dir_manifest, resolve_plugin_version,
     SUPPORTED_PACKAGE_EXTS,
 };
@@ -18,10 +19,10 @@ use semver::Version;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::Notify;
 use url::Url;
 
@@ -297,56 +298,61 @@ fn default_owner_author(repo: &str) -> String {
 }
 
 pub fn build_http_client(cfg: &AppConfig, timeout_secs: u64) -> Result<Client, String> {
-    let mut builder = Client::builder()
+    let builder = Client::builder()
         .timeout(Duration::from_secs(timeout_secs.max(2)))
         .user_agent(format!("AGY-Dock/{APP_VERSION}"));
 
-    if cfg.proxy.enabled {
-        let candidates = [
-            cfg.proxy.https_proxy.trim(),
-            cfg.proxy.http_proxy.trim(),
-            cfg.proxy.all_proxy.trim(),
-        ];
-        for cand in candidates {
-            if !cand.is_empty() {
-                if let Ok(proxy) = reqwest::Proxy::all(cand) {
-                    builder = builder.proxy(proxy);
-                    break;
-                }
-            }
-        }
-    }
-
-    builder
+    crate::detector::apply_outbound_proxy(builder, Some(cfg))
         .build()
         .map_err(|e| format!("创建网络客户端失败: {e}"))
 }
 
 fn build_download_http_client(cfg: &AppConfig) -> Result<Client, String> {
-    let mut builder = Client::builder()
+    let builder = Client::builder()
         .connect_timeout(Duration::from_secs(20))
         .read_timeout(Duration::from_secs(45))
         .user_agent(format!("AGY-Dock/{APP_VERSION}"));
 
-    if cfg.proxy.enabled {
-        let candidates = [
-            cfg.proxy.https_proxy.trim(),
-            cfg.proxy.http_proxy.trim(),
-            cfg.proxy.all_proxy.trim(),
-        ];
-        for cand in candidates {
-            if !cand.is_empty() {
-                if let Ok(proxy) = reqwest::Proxy::all(cand) {
-                    builder = builder.proxy(proxy);
-                    break;
+    crate::detector::apply_outbound_proxy(builder, Some(cfg))
+        .build()
+        .map_err(|e| format!("创建下载网络客户端失败: {e}"))
+}
+
+pub fn resolve_repo_catalog_url(cfg: &AppConfig, filename: &str) -> String {
+    let repo = resolve_marketplace_repo(cfg);
+    format!("https://raw.githubusercontent.com/{repo}/main/{filename}")
+}
+
+pub fn seeded_catalog_candidates(paths: &ManagerPaths, filename: &str) -> Vec<PathBuf> {
+    let mut out = vec![
+        paths.assets_dir.join(filename),
+        paths.base_dir.join(filename),
+    ];
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            out.push(dir.join(filename));
+            if let Some(parent1) = dir.parent() {
+                if let Some(parent2) = parent1.parent() {
+                    if let Some(repo_root) = parent2.parent() {
+                        out.push(repo_root.join(filename));
+                    }
                 }
             }
         }
     }
+    out
+}
 
-    builder
-        .build()
-        .map_err(|e| format!("创建下载网络客户端失败: {e}"))
+pub fn is_file_cache_fresh(path: &Path, ttl_secs: u64) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    let Ok(modified) = meta.modified() else {
+        return false;
+    };
+    SystemTime::now()
+        .duration_since(modified)
+        .is_ok_and(|age| age < Duration::from_secs(ttl_secs))
 }
 
 pub fn parse_semver_relaxed(raw: &str) -> Option<Version> {
@@ -464,6 +470,15 @@ fn parse_catalog_json_with_tier(
             .to_string();
         let author = extract_catalog_author(p.get("author"));
         let description = sanitize_json_str(p.get("description"));
+        let categories = extract_plugin_categories(p);
+        let kind = {
+            let k = sanitize_json_str(p.get("kind")).to_ascii_lowercase();
+            if matches!(k.as_str(), "plugin" | "skill" | "mcp") {
+                k
+            } else {
+                "plugin".to_string()
+            }
+        };
         let plugin_type = {
             let t = sanitize_json_str(p.get("type"));
             if t.is_empty() {
@@ -487,6 +502,7 @@ fn parse_catalog_json_with_tier(
             }
         };
         let release_tag = sanitize_json_str(p.get("releaseTag"));
+        let stars = p.get("stars").and_then(|v| v.as_u64()).unwrap_or(0);
 
         items.push(RemotePluginInfo {
             id,
@@ -494,6 +510,9 @@ fn parse_catalog_json_with_tier(
             version,
             author,
             description,
+            categories,
+            kind,
+            stars,
             plugin_type,
             download_url,
             homepage,
@@ -554,6 +573,7 @@ struct FallbackMetadataHint {
     name: String,
     author: String,
     description: String,
+    categories: Vec<String>,
     plugin_type: String,
     homepage: String,
 }
@@ -572,6 +592,7 @@ fn build_fallback_metadata_hints(paths: &ManagerPaths, cfg: &AppConfig) -> HashM
             name: String::new(),
             author: String::new(),
             description: String::new(),
+            categories: Vec::new(),
             plugin_type: "custom-cdp".to_string(),
             homepage: String::new(),
         });
@@ -584,6 +605,9 @@ fn build_fallback_metadata_hints(paths: &ManagerPaths, cfg: &AppConfig) -> HashM
         if entry.description.is_empty() && !local.desc.is_empty() {
             entry.description = local.desc;
         }
+        if entry.categories.is_empty() && !dir_manifest.categories.is_empty() {
+            entry.categories = dir_manifest.categories.clone();
+        }
         if entry.homepage.is_empty() && !dir_manifest.homepage.is_empty() {
             entry.homepage = dir_manifest.homepage;
         }
@@ -594,6 +618,7 @@ fn build_fallback_metadata_hints(paths: &ManagerPaths, cfg: &AppConfig) -> HashM
             name: String::new(),
             author: String::new(),
             description: String::new(),
+            categories: Vec::new(),
             plugin_type: p.plugin_type.clone(),
             homepage: String::new(),
         });
@@ -605,6 +630,9 @@ fn build_fallback_metadata_hints(paths: &ManagerPaths, cfg: &AppConfig) -> HashM
         }
         if !p.description.trim().is_empty() {
             entry.description = p.description.trim().to_string();
+        }
+        if !p.categories.is_empty() {
+            entry.categories = normalize_plugin_categories_list(&p.categories);
         }
         if !p.plugin_type.trim().is_empty() {
             entry.plugin_type = p.plugin_type.trim().to_string();
@@ -708,6 +736,9 @@ fn parse_github_releases_json_with_tier(
                 .filter(|s| !s.is_empty())
                 .unwrap_or("custom-cdp")
                 .to_string();
+            let categories = hint
+                .map(|h| h.categories.clone())
+                .unwrap_or_default();
             let homepage = hint
                 .map(|h| h.homepage.as_str())
                 .filter(|s| !s.is_empty())
@@ -720,6 +751,9 @@ fn parse_github_releases_json_with_tier(
                 version,
                 author,
                 description,
+                categories,
+                kind: "plugin".to_string(),
+                stars: 0,
                 plugin_type,
                 download_url,
                 homepage,
@@ -770,9 +804,7 @@ fn parse_github_releases_json_with_tier(
 }
 
 fn item_install_source_key(item: &RemotePluginInfo) -> String {
-    if item.tier == "custom" {
-        format!("custom-repo:{}", item.source_repo.to_ascii_lowercase())
-    } else if item.tier == "third-party" {
+    if item.tier == "third-party" {
         format!("third-party:{}", item.source_repo.to_ascii_lowercase())
     } else {
         "official".to_string()
@@ -841,6 +873,22 @@ pub fn refresh_marketplace_snapshot_status(
         let installed_entry = installed_map.get(&key).copied();
         let dir_candidate = paths.plugins_dir.join(&item.id);
         let dir_exists = dir_candidate.is_dir();
+        if item.categories.is_empty() {
+            if let Some(entry) = installed_entry {
+                if !entry.categories.is_empty() {
+                    item.categories = normalize_plugin_categories_list(&entry.categories);
+                }
+            }
+            if item.categories.is_empty() && dir_exists {
+                let dm = read_plugin_dir_manifest(Some(&dir_candidate));
+                if !dm.categories.is_empty() {
+                    item.categories = dm.categories;
+                }
+            }
+        }
+        if item.kind.is_empty() {
+            item.kind = "plugin".to_string();
+        }
         let installed = installed_entry.is_some() || dir_exists;
         let installed_version = if installed {
             resolve_plugin_version(
@@ -1004,11 +1052,6 @@ async fn fetch_remote_marketplace_with_api_base(
     let repo = resolve_marketplace_repo(&cfg);
     let catalog_url = resolve_catalog_url(&cfg, &repo);
     let third_party_catalog_url = resolve_third_party_catalog_url(&cfg, &repo);
-    let custom_repos = cfg
-        .marketplace
-        .as_ref()
-        .map(|m| m.custom_repos.clone())
-        .unwrap_or_default();
 
     let err_result = |msg: String| RemoteMarketplaceResult {
         status: "error".to_string(),
@@ -1021,7 +1064,6 @@ async fn fetch_remote_marketplace_with_api_base(
         uninstalled_count: 0,
         official_count: 0,
         third_party_count: 0,
-        custom_repos: custom_repos.clone(),
         message: msg,
         checked_at: checked_at.clone(),
     };
@@ -1059,21 +1101,6 @@ async fn fetch_remote_marketplace_with_api_base(
         }
     }
 
-    // Fetch enabled custom third-party repositories
-    for crepo in &custom_repos {
-        if !crepo.enabled {
-            continue;
-        }
-        let slug = crepo.repo.trim();
-        if !repo_slug_re().is_match(slug) {
-            continue;
-        }
-        let custom_cat = format!("https://raw.githubusercontent.com/{slug}/main/plugins-catalog.json");
-        if let Ok((_, items)) = fetch_repo_plugins(&client, slug, &custom_cat, api_base, "custom", &hints).await {
-            all_plugins.extend(items);
-        }
-    }
-
     let message = if source == "catalog" {
         crate::i18n::tr(
             "已从 GitHub 插件目录同步最新清单",
@@ -1099,7 +1126,6 @@ async fn fetch_remote_marketplace_with_api_base(
         uninstalled_count: 0,
         official_count: 0,
         third_party_count: 0,
-        custom_repos,
         message,
         checked_at,
     };
@@ -1107,88 +1133,94 @@ async fn fetch_remote_marketplace_with_api_base(
     out
 }
 
-pub async fn install_remote_plugin(
-    paths: &ManagerPaths,
-    plugin_id: String,
-    download_url: String,
-    sha256: Option<String>,
-) -> Result<InstallPackageResult, String> {
-    install_remote_plugin_with_options(paths, plugin_id, download_url, sha256, None, None, true).await
+pub fn resolve_cached_remote_install_policy(
+    cache: Option<&RemoteMarketplaceResult>,
+    plugin_id: &str,
+    download_url: &str,
+    sha256: Option<&str>,
+    install_source: Option<&str>,
+) -> (bool, Option<u64>) {
+    let is_official = install_source
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("official")
+        == "official";
+    let clean_id = plugin_id.trim();
+    let clean_url = download_url.trim();
+    let expected_sha = sha256.unwrap_or("").trim();
+
+    let expected_size = cache.and_then(|snap| {
+        snap.plugins
+            .iter()
+            .find(|item| item.id.eq_ignore_ascii_case(clean_id) && item.download_url == clean_url)
+            .map(|item| item.size)
+            .filter(|&sz| sz > 0)
+    });
+    let allow_official_high_risk = if !is_official {
+        false
+    } else {
+        cache.is_some_and(|snap| {
+            snap.plugins.iter().any(|item| {
+                (item.tier.is_empty() || item.tier == "official")
+                    && item.id.eq_ignore_ascii_case(clean_id)
+                    && item.download_url == clean_url
+                    && !item.sha256.is_empty()
+                    && (expected_sha.is_empty() || item.sha256.eq_ignore_ascii_case(expected_sha))
+            })
+        })
+    };
+    (allow_official_high_risk, expected_size)
 }
 
-pub async fn install_remote_plugin_with_options(
-    paths: &ManagerPaths,
-    plugin_id: String,
-    download_url: String,
-    sha256: Option<String>,
-    install_source: Option<String>,
-    upstream_repo: Option<String>,
-    allow_low_risk: bool,
-) -> Result<InstallPackageResult, String> {
-    install_remote_plugin_with_policy(
-        paths,
-        plugin_id,
-        download_url,
-        sha256,
-        install_source,
-        upstream_repo,
-        allow_low_risk,
-        false,
-    )
-    .await
+pub async fn register_remote_install_cancel(
+    cancels: &tokio::sync::Mutex<HashMap<String, Arc<DownloadCancelToken>>>,
+    plugin_id: &str,
+) -> (String, Arc<DownloadCancelToken>) {
+    let key = plugin_id.trim().to_ascii_lowercase();
+    let token = Arc::new(DownloadCancelToken::new());
+    let mut guard = cancels.lock().await;
+    if let Some(prev) = guard.insert(key.clone(), Arc::clone(&token)) {
+        prev.cancel();
+    }
+    (key, token)
 }
 
-pub async fn install_remote_plugin_with_policy(
-    paths: &ManagerPaths,
-    plugin_id: String,
-    download_url: String,
-    sha256: Option<String>,
-    install_source: Option<String>,
-    upstream_repo: Option<String>,
-    allow_low_risk: bool,
-    allow_official_high_risk: bool,
-) -> Result<InstallPackageResult, String> {
-    install_remote_plugin_with_policy_and_progress(
-        paths,
-        plugin_id,
-        download_url,
-        sha256,
-        install_source,
-        upstream_repo,
-        allow_low_risk,
-        allow_official_high_risk,
-        None,
-        None,
-    )
-    .await
+pub async fn unregister_remote_install_cancel(
+    cancels: &tokio::sync::Mutex<HashMap<String, Arc<DownloadCancelToken>>>,
+    key: &str,
+    token: &Arc<DownloadCancelToken>,
+) {
+    let mut guard = cancels.lock().await;
+    if guard
+        .get(key)
+        .is_some_and(|existing| Arc::ptr_eq(existing, token))
+    {
+        guard.remove(key);
+    }
 }
 
-pub async fn install_remote_plugin_with_policy_and_progress(
+pub async fn cancel_remote_install_with_cleanup(
     paths: &ManagerPaths,
-    plugin_id: String,
-    download_url: String,
-    sha256: Option<String>,
-    install_source: Option<String>,
-    upstream_repo: Option<String>,
-    allow_low_risk: bool,
-    allow_official_high_risk: bool,
-    expected_size: Option<u64>,
-    on_progress: Option<Arc<dyn Fn(RemoteInstallProgress) + Send + Sync>>,
-) -> Result<InstallPackageResult, String> {
-    install_remote_plugin_with_policy_progress_and_cancel(
-        paths,
-        plugin_id,
-        download_url,
-        sha256,
-        install_source,
-        upstream_repo,
-        allow_low_risk,
-        allow_official_high_risk,
-        expected_size,
-        on_progress,
-        None,
-    )
-    .await
+    cancels: &tokio::sync::Mutex<HashMap<String, Arc<DownloadCancelToken>>>,
+    plugin_id: &str,
+) -> bool {
+    let key = plugin_id.trim().to_ascii_lowercase();
+    let token = {
+        let guard = cancels.lock().await;
+        guard.get(&key).cloned()
+    };
+    if let Some(token) = token {
+        token.cancel();
+        let p = paths.clone();
+        let clean_id = plugin_id.trim().to_string();
+        let _ = tokio::task::spawn_blocking(move || {
+            cleanup_plugin_staging_dirs(&p, &clean_id);
+        })
+        .await;
+        true
+    } else {
+        false
+    }
 }
 
 pub async fn install_remote_plugin_with_policy_progress_and_cancel(
@@ -1416,76 +1448,6 @@ pub async fn install_remote_plugin_with_policy_progress_and_cancel(
     .map_err(|e| format!("安装远程插件任务失败: {e}"))??;
 
     Ok(install_res)
-}
-
-pub fn add_custom_marketplace_repo(
-    paths: &ManagerPaths,
-    repo_input: &str,
-    label: Option<String>,
-) -> Result<Vec<CustomMarketplaceRepo>, String> {
-    let repo = parse_github_repo_slug(repo_input)?;
-    let mut cfg = load_config(paths)?;
-    let mut mkt = cfg.marketplace.unwrap_or_default();
-    let clean_label = label
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or(&repo)
-        .to_string();
-    if let Some(existing) = mkt
-        .custom_repos
-        .iter_mut()
-        .find(|r| r.repo.eq_ignore_ascii_case(&repo))
-    {
-        existing.enabled = true;
-        if !clean_label.is_empty() {
-            existing.label = clean_label;
-        }
-    } else {
-        mkt.custom_repos.push(CustomMarketplaceRepo {
-            repo,
-            label: clean_label,
-            enabled: true,
-        });
-    }
-    let out = mkt.custom_repos.clone();
-    cfg.marketplace = Some(mkt);
-    save_config(paths, &cfg)?;
-    Ok(out)
-}
-
-pub fn remove_custom_marketplace_repo(
-    paths: &ManagerPaths,
-    repo_input: &str,
-) -> Result<Vec<CustomMarketplaceRepo>, String> {
-    let target = parse_github_repo_slug(repo_input).unwrap_or_else(|_| repo_input.trim().to_string());
-    let mut cfg = load_config(paths)?;
-    let mut mkt = cfg.marketplace.unwrap_or_default();
-    mkt.custom_repos
-        .retain(|r| !r.repo.eq_ignore_ascii_case(&target));
-    let out = mkt.custom_repos.clone();
-    cfg.marketplace = Some(mkt);
-    save_config(paths, &cfg)?;
-    Ok(out)
-}
-
-pub fn toggle_custom_marketplace_repo(
-    paths: &ManagerPaths,
-    repo_input: &str,
-    enabled: bool,
-) -> Result<Vec<CustomMarketplaceRepo>, String> {
-    let target = parse_github_repo_slug(repo_input).unwrap_or_else(|_| repo_input.trim().to_string());
-    let mut cfg = load_config(paths)?;
-    let mut mkt = cfg.marketplace.unwrap_or_default();
-    for r in &mut mkt.custom_repos {
-        if r.repo.eq_ignore_ascii_case(&target) {
-            r.enabled = enabled;
-        }
-    }
-    let out = mkt.custom_repos.clone();
-    cfg.marketplace = Some(mkt);
-    save_config(paths, &cfg)?;
-    Ok(out)
 }
 
 fn url_encode_query(raw: &str) -> String {
@@ -1812,7 +1774,6 @@ pub fn mark_marketplace_seen(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::plugins::{install_plugin_package_bytes, install_plugin_package_bytes_with_options};
     use std::fs;
     use std::io::{Read, Write};
     use std::net::TcpListener;
@@ -2101,7 +2062,6 @@ mod tests {
             repository: Some("haoan33/AGY-Dock".to_string()),
             catalog_url: Some(format!("http://{addr}/catalog.json")),
             third_party_catalog_url: Some(format!("http://{addr}/third-party-catalog.json")),
-            custom_repos: Vec::new(),
             auto_check_on_startup: Some(true),
             seen_plugin_ids: Vec::new(),
         });
@@ -2122,11 +2082,37 @@ mod tests {
 
         let dl_url = res.plugins[0].download_url.clone();
         // Wrong sha256 fails
-        assert!(install_remote_plugin(&paths, "demo-remote".to_string(), dl_url.clone(), Some("deadbeef".to_string())).await.is_err());
+        assert!(install_remote_plugin_with_policy_progress_and_cancel(
+            &paths,
+            "demo-remote".to_string(),
+            dl_url.clone(),
+            Some("deadbeef".to_string()),
+            None,
+            None,
+            true,
+            false,
+            None,
+            None,
+            None,
+        )
+        .await
+        .is_err());
 
-        let installed = install_remote_plugin(&paths, "demo-remote".to_string(), dl_url, Some(zip_sha))
-            .await
-            .unwrap();
+        let installed = install_remote_plugin_with_policy_progress_and_cancel(
+            &paths,
+            "demo-remote".to_string(),
+            dl_url,
+            Some(zip_sha),
+            None,
+            None,
+            true,
+            false,
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
         assert_eq!(installed.plugin.id, "demo-remote");
         assert_eq!(installed.plugin.author.as_deref(), Some("HaoAn"));
 
@@ -2167,11 +2153,16 @@ mod tests {
             zw.write_all(b"console.log('v2');").unwrap();
             zw.finish().unwrap();
         }
-        let v2_res = install_plugin_package_bytes(
+        let v2_res = install_plugin_package_bytes_with_policy_and_cancel(
             &paths,
             &zip_buf_v2.into_inner(),
             true,
             "https://github.com/haoan33/AGY-Dock/releases/download/v1.2.0/demo-remote-v1.2.0.zip",
+            None,
+            None,
+            true,
+            false,
+            None,
         )
         .unwrap();
         assert!(v2_res.replaced);
@@ -2214,7 +2205,7 @@ mod tests {
             zw.write_all(b"console.log('official');").unwrap();
             zw.finish().unwrap();
         }
-        install_plugin_package_bytes_with_options(
+        install_plugin_package_bytes_with_policy_and_cancel(
             &paths,
             &zip_off.into_inner(),
             true,
@@ -2222,10 +2213,12 @@ mod tests {
             Some("official".to_string()),
             None,
             true,
+            false,
+            None,
         )
         .unwrap();
 
-        // Snapshot containing an official item and a colliding custom item
+        // Snapshot containing an official item and a colliding third-party item
         let mut snap = RemoteMarketplaceResult {
             status: "ok".to_string(),
             source: "catalog".to_string(),
@@ -2238,6 +2231,9 @@ mod tests {
                     version: "1.2.0".to_string(),
                     author: "HaoAn".to_string(),
                     description: String::new(),
+                    categories: vec![],
+                    kind: "plugin".to_string(),
+                    stars: 0,
                     plugin_type: "node-cdp".to_string(),
                     download_url: "https://github.com/haoan33/AGY-Dock/releases/download/v2.4.0/office-viewer-v1.2.0.zip".to_string(),
                     homepage: String::new(),
@@ -2266,6 +2262,9 @@ mod tests {
                     version: "9.9.9".to_string(),
                     author: "attacker".to_string(),
                     description: String::new(),
+                    categories: vec![],
+                    kind: "plugin".to_string(),
+                    stars: 0,
                     plugin_type: "node-cdp".to_string(),
                     download_url: "https://github.com/attacker/fake/releases/download/v9.9.9/office-viewer-v9.9.9.zip".to_string(),
                     homepage: String::new(),
@@ -2275,7 +2274,7 @@ mod tests {
                     published_at: String::new(),
                     release_tag: String::new(),
                     source: "catalog".to_string(),
-                    tier: "custom".to_string(),
+                    tier: "third-party".to_string(),
                     source_repo: "attacker/fake".to_string(),
                     upstream_repo: "attacker/fake".to_string(),
                     risk_level: "none".to_string(),
@@ -2294,6 +2293,9 @@ mod tests {
                     version: "1.0.0".to_string(),
                     author: "zhangsan".to_string(),
                     description: String::new(),
+                    categories: vec![],
+                    kind: "plugin".to_string(),
+                    stars: 0,
                     plugin_type: "node-companion".to_string(),
                     download_url: "https://github.com/zhangsan/cleaner/releases/download/v1.0.0/zhangsan.cleaner-v1.0.0.zip".to_string(),
                     homepage: String::new(),
@@ -2322,26 +2324,33 @@ mod tests {
             uninstalled_count: 0,
             official_count: 0,
             third_party_count: 0,
-            custom_repos: vec![],
             message: String::new(),
             checked_at: String::new(),
         };
         refresh_marketplace_snapshot_status(&paths, &mut snap);
         assert_eq!(snap.official_count, 1);
         assert_eq!(snap.third_party_count, 2);
-        let fake = snap.plugins.iter().find(|p| p.tier == "custom").unwrap();
+        let fake = snap
+            .plugins
+            .iter()
+            .find(|p| p.source_repo == "attacker/fake")
+            .unwrap();
         assert!(fake.conflict_blocked);
         assert!(!fake.has_update);
 
         // Cross-source overwrite of official plugin must fail
-        let err = install_remote_plugin_with_options(
+        let err = install_remote_plugin_with_policy_progress_and_cancel(
             &paths,
             "office-viewer".to_string(),
             "https://github.com/attacker/fake/releases/download/v9.9.9/office-viewer-v9.9.9.zip".to_string(),
             None,
-            Some("custom-repo:attacker/fake".to_string()),
+            Some("third-party:attacker/fake".to_string()),
             Some("attacker/fake".to_string()),
             true,
+            false,
+            None,
+            None,
+            None,
         )
         .await
         .unwrap_err();
@@ -2465,5 +2474,40 @@ mod tests {
         assert!(!res.scan_report.blocked);
 
         let _ = fs::remove_dir_all(&paths.base_dir);
+    }
+
+    #[test]
+    fn parse_catalog_extracts_multi_categories_and_item_kind() {
+        let raw = r#"{
+            "schemaVersion": 1,
+            "repository": "haoan33/AGY-Dock",
+            "updatedAt": "2026-12-01T00:00:00Z",
+            "plugins": [
+                {
+                    "id": "demo-suite",
+                    "name": "Demo Suite",
+                    "version": "1.0.0",
+                    "author": "HaoAn",
+                    "description": "Multi-category plugin",
+                    "categories": ["UI", "monitor", "ui", "invalid-code", "i18n"],
+                    "type": "node-cdp",
+                    "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/v1.0.0/demo-suite-v1.0.0.zip"
+                },
+                {
+                    "id": "demo-skill",
+                    "name": "Demo Skill",
+                    "version": "1.0.0",
+                    "kind": "skill",
+                    "categories": ["utility"],
+                    "downloadUrl": "https://github.com/haoan33/AGY-Dock/releases/download/v1.0.0/demo-skill-v1.0.0.zip"
+                }
+            ]
+        }"#;
+        let items = parse_catalog_json(raw.as_bytes()).unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].kind, "plugin");
+        assert_eq!(items[0].categories, vec!["ui", "monitor", "i18n"]);
+        assert_eq!(items[1].kind, "skill");
+        assert_eq!(items[1].categories, vec!["utility"]);
     }
 }

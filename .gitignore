@@ -14,6 +14,7 @@ AGY-Launcher/dist/
 # Node / OS / Editor
 node_modules/
 dist/
+dist-mcp-hub/
 src-tauri/target/
 src-tauri/gen/
 .DS_Store

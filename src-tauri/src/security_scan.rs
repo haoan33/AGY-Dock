@@ -426,14 +426,17 @@ fn is_url_only_for_browser_open(text: &str, line: &str) -> bool {
                 for l in text.lines() {
                     if l.contains(ident) {
                         total_refs += 1;
-                        let ll = l.to_ascii_lowercase();
-                        if l.trim().starts_with("const ")
-                            || l.trim().starts_with("let ")
-                            || l.trim().starts_with("var ")
-                            || ll.contains("openexternalurl(")
-                            || ll.contains("window.open(")
+                        let lt = l.trim();
+                        if lt.starts_with("const ")
+                            || lt.starts_with("let ")
+                            || lt.starts_with("var ")
                         {
                             safe_refs += 1;
+                        } else {
+                            let ll = l.to_ascii_lowercase();
+                            if ll.contains("openexternalurl(") || ll.contains("window.open(") {
+                                safe_refs += 1;
+                            }
                         }
                     }
                 }
@@ -455,13 +458,18 @@ fn add_finding(findings: &mut Vec<SecurityFinding>, finding: SecurityFinding) {
 }
 
 pub fn scan_zip_file(path: &Path) -> Result<SecurityScanReport, String> {
-    let bytes = fs::read(path).map_err(|e| format!("读取插件包失败: {e}"))?;
-    scan_zip_bytes(&bytes)
+    let file = fs::File::open(path).map_err(|e| format!("读取插件包失败: {e}"))?;
+    let reader = std::io::BufReader::new(file);
+    scan_zip_reader(reader)
 }
 
 pub fn scan_zip_bytes(bytes: &[u8]) -> Result<SecurityScanReport, String> {
     let cursor = std::io::Cursor::new(bytes);
-    let mut archive = ZipArchive::new(cursor).map_err(|e| format!("无效的 ZIP 插件包: {e}"))?;
+    scan_zip_reader(cursor)
+}
+
+pub fn scan_zip_reader<R: Read + std::io::Seek>(reader: R) -> Result<SecurityScanReport, String> {
+    let mut archive = ZipArchive::new(reader).map_err(|e| format!("无效的 ZIP 插件包: {e}"))?;
 
     let mut findings: Vec<SecurityFinding> = Vec::new();
     let mut external_domains: Vec<String> = Vec::new();
@@ -517,6 +525,38 @@ pub fn scan_zip_bytes(bytes: &[u8]) -> Result<SecurityScanReport, String> {
             continue;
         }
 
+        let m_depth: Option<usize> = if rel_lower == "agy-plugin.json" {
+            Some(0)
+        } else if rel_lower.ends_with("/agy-plugin.json") && rel_lower.matches('/').count() == 1 {
+            Some(1)
+        } else {
+            None
+        };
+        let is_code_file = CODE_FILE_EXTS.contains(&ext);
+
+        // Non-manifest, non-code entries do not need full 4 MB decompression:
+        // skip allowed assets entirely and read only the 2-byte MZ magic for everything else.
+        if m_depth.is_none() && !is_code_file {
+            if !ALLOWED_NON_PE_EXTS.contains(&ext) {
+                let mut magic = Vec::with_capacity(2);
+                let _ = (&mut entry).take(2).read_to_end(&mut magic);
+                if magic.len() >= 2 && magic[0] == b'M' && magic[1] == b'Z' {
+                    add_finding(
+                        &mut findings,
+                        SecurityFinding {
+                            severity: "high".to_string(),
+                            code: "BANNED_PE_BINARY".to_string(),
+                            title: "检测到伪装的可执行二进制文件".to_string(),
+                            detail: "文件内容为 Windows 可执行程序头，已拦截".to_string(),
+                            file: rel.clone(),
+                            targets: vec![rel.clone()],
+                        },
+                    );
+                }
+            }
+            continue;
+        }
+
         // Read bounded bytes (and detect oversized payloads even if header size is spoofed)
         let mut buf = Vec::new();
         let mut oversized = entry.size() > MAX_SCAN_FILE_BYTES as u64;
@@ -547,13 +587,6 @@ pub fn scan_zip_bytes(bytes: &[u8]) -> Result<SecurityScanReport, String> {
             continue;
         }
 
-        let m_depth: Option<usize> = if rel_lower == "agy-plugin.json" {
-            Some(0)
-        } else if rel_lower.ends_with("/agy-plugin.json") && rel_lower.matches('/').count() == 1 {
-            Some(1)
-        } else {
-            None
-        };
         if let Some(depth) = m_depth {
             if depth < manifest_depth && !oversized {
                 if let Ok(text) = std::str::from_utf8(&buf) {
@@ -563,10 +596,6 @@ pub fn scan_zip_bytes(bytes: &[u8]) -> Result<SecurityScanReport, String> {
                     }
                 }
             }
-            continue;
-        }
-
-        if !CODE_FILE_EXTS.contains(&ext) {
             continue;
         }
         let is_vendored = is_vendored_minified_asset(&rel_lower);
@@ -658,20 +687,27 @@ pub fn scan_zip_bytes(bytes: &[u8]) -> Result<SecurityScanReport, String> {
         let mut file_domains: Vec<String> = Vec::new();
         if !is_vendored && outbound_net_api_re().is_match(code_str) {
             for line in code_str.lines() {
-                if is_url_only_for_browser_open(code_str, line) {
+                if !line.contains("://") {
                     continue;
                 }
+                let mut line_hosts: Vec<String> = Vec::new();
                 for cap in url_re().captures_iter(line) {
                     if let Some(host_m) = cap.get(1) {
                         let host = host_m.as_str().trim().to_ascii_lowercase();
-                        if !host.is_empty() && !is_ignored_domain(&host) {
-                            if external_domain_set.insert(host.clone()) {
-                                external_domains.push(host.clone());
-                            }
-                            if !file_domains.contains(&host) {
-                                file_domains.push(host);
-                            }
+                        if !host.is_empty() && !is_ignored_domain(&host) && !line_hosts.contains(&host) {
+                            line_hosts.push(host);
                         }
+                    }
+                }
+                if line_hosts.is_empty() || is_url_only_for_browser_open(code_str, line) {
+                    continue;
+                }
+                for host in line_hosts {
+                    if external_domain_set.insert(host.clone()) {
+                        external_domains.push(host.clone());
+                    }
+                    if !file_domains.contains(&host) {
+                        file_domains.push(host);
                     }
                 }
             }
@@ -1107,5 +1143,31 @@ mod tests {
         ]);
         let r_nested = scan_zip_bytes(&nested_spoof_zip).unwrap();
         assert!(!r_nested.blocked);
+    }
+
+    #[test]
+    fn scans_large_multi_thousand_line_bundle_quickly_without_quadratic_stall() {
+        let mut big_js = String::from("async function ping() { return fetch('http://localhost:1234/ok'); }\n");
+        for i in 0..12000 {
+            big_js.push_str(&format!("const item_{i} = {i};\n"));
+        }
+        big_js.push_str("const DOCS_URL = 'https://docs.example-safe.org/help';\nwindow.open(DOCS_URL);\n");
+        let zip_bytes = make_test_zip(&[
+            (
+                "agy-plugin.json",
+                br#"{"schemaVersion":1,"id":"alice.big","command":"node","launchArgs":[]}"#,
+            ),
+            ("bundle.js", big_js.as_bytes()),
+            ("assets/logo.png", &vec![0u8; 2 * 1024 * 1024]),
+        ]);
+        let started = std::time::Instant::now();
+        let report = scan_zip_bytes(&zip_bytes).unwrap();
+        assert!(!report.blocked);
+        assert_eq!(report.risk_level, "none");
+        assert!(
+            started.elapsed().as_secs_f32() < 3.0,
+            "Expected large bundle scan to finish quickly, took {:?}",
+            started.elapsed()
+        );
     }
 }

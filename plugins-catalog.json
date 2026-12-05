@@ -136,6 +136,12 @@
       "version": "1.0.8",
       "author": "RMvdesi",
       "description": "为 Google Antigravity 打造的原生光学界面与工作台套件（四套深浅配色、512K 上下文试管、推理等级滑块、思考过程转译、Omni 检视台与 Chat 模式）。",
+      "categories": [
+        "ui",
+        "monitor",
+        "i18n",
+        "fun"
+      ],
       "type": "node-cdp",
       "downloadUrl": "https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.8/rmvdesi.obsidian-prism-v1.0.8.zip",
       "homepage": "https://github.com/RMvdesi/obsidian-prism",

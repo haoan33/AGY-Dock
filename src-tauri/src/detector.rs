@@ -1,5 +1,6 @@
 use crate::models::{
-    AntigravityDetectResult, CdpStatus, PluginConfigEntry, SystemProxyDetection, DEFAULT_NO_PROXY,
+    AntigravityDetectResult, AppConfig, CdpStatus, PluginConfigEntry, SystemProxyDetection,
+    DEFAULT_NO_PROXY,
 };
 use crate::paths::ManagerPaths;
 use regex::Regex;
@@ -1227,23 +1228,23 @@ pub async fn probe_loopback_ports_async(ports: &[u16]) -> Vec<u16> {
     open_ports
 }
 
-pub async fn detect_system_proxy() -> SystemProxyDetection {
-    // (a) Windows Registry Internet Settings
-    if let Ok(key) = RegKey::predef(HKEY_CURRENT_USER)
+fn detect_registry_proxy_sync() -> Option<SystemProxyDetection> {
+    let key = RegKey::predef(HKEY_CURRENT_USER)
         .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings")
-    {
-        let proxy_enable: u32 = key.get_value("ProxyEnable").unwrap_or(0);
-        let proxy_server: String = key.get_value("ProxyServer").unwrap_or_default();
-        let proxy_override: String = key.get_value("ProxyOverride").unwrap_or_default();
-        if proxy_enable == 1 && !proxy_server.trim().is_empty() {
-            let parsed = parse_windows_proxy_server(&proxy_server, &proxy_override);
-            if parsed.detected {
-                return parsed;
-            }
+        .ok()?;
+    let proxy_enable: u32 = key.get_value("ProxyEnable").unwrap_or(0);
+    let proxy_server: String = key.get_value("ProxyServer").unwrap_or_default();
+    let proxy_override: String = key.get_value("ProxyOverride").unwrap_or_default();
+    if proxy_enable == 1 && !proxy_server.trim().is_empty() {
+        let parsed = parse_windows_proxy_server(&proxy_server, &proxy_override);
+        if parsed.detected {
+            return Some(parsed);
         }
     }
+    None
+}
 
-    // (b) Environment variables
+fn detect_env_proxy_sync() -> Option<SystemProxyDetection> {
     let get_env = |upper: &str, lower: &str| -> String {
         std::env::var(upper)
             .or_else(|_| std::env::var(lower))
@@ -1255,30 +1256,198 @@ pub async fn detect_system_proxy() -> SystemProxyDetection {
     let env_https = get_env("HTTPS_PROXY", "https_proxy");
     let env_all = get_env("ALL_PROXY", "all_proxy");
     let env_no = get_env("NO_PROXY", "no_proxy");
-    if !env_http.is_empty() || !env_https.is_empty() || !env_all.is_empty() {
-        let http_p = if !env_http.is_empty() { env_http } else { env_https.clone() };
-        let https_p = if !env_https.is_empty() { env_https } else { http_p.clone() };
-        let electron_p = if !env_all.is_empty() {
-            env_all.clone()
-        } else if !https_p.is_empty() {
-            https_p.clone()
+    if env_http.is_empty() && env_https.is_empty() && env_all.is_empty() {
+        return None;
+    }
+    let http_p = if !env_http.is_empty() { env_http } else { env_https.clone() };
+    let https_p = if !env_https.is_empty() { env_https } else { http_p.clone() };
+    let electron_p = if !env_all.is_empty() {
+        env_all.clone()
+    } else if !https_p.is_empty() {
+        https_p.clone()
+    } else {
+        http_p.clone()
+    };
+    Some(SystemProxyDetection {
+        detected: true,
+        source: "env".to_string(),
+        process_name: String::new(),
+        http_proxy: http_p,
+        https_proxy: https_p,
+        all_proxy: env_all,
+        no_proxy: if env_no.is_empty() {
+            DEFAULT_NO_PROXY.to_string()
         } else {
-            http_p.clone()
+            env_no
+        },
+        electron_proxy_server: electron_p,
+    })
+}
+
+/// Synchronously reads active OS-configured proxy settings (Windows Internet Settings
+/// when `ProxyEnable == 1`, or `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` environment variables).
+/// Does not perform port probing so Direct mode is respected when system proxy is off.
+pub fn detect_os_configured_proxy_sync() -> SystemProxyDetection {
+    if let Some(reg) = detect_registry_proxy_sync() {
+        return reg;
+    }
+    if let Some(env) = detect_env_proxy_sync() {
+        return env;
+    }
+    SystemProxyDetection::default()
+}
+
+fn ipv4_wildcard_to_cidr(entry: &str) -> Option<String> {
+    let parts: Vec<&str> = entry.split('.').collect();
+    if parts.is_empty() || parts.len() > 4 || !parts.iter().any(|&p| p == "*") {
+        return None;
+    }
+    let mut octets = [0u8; 4];
+    let mut prefix: u32 = 0;
+    let mut seen_wildcard = false;
+    for (idx, part) in parts.iter().enumerate() {
+        if *part == "*" {
+            seen_wildcard = true;
+            continue;
+        }
+        if seen_wildcard {
+            return None;
+        }
+        octets[idx] = part.parse::<u8>().ok()?;
+        prefix += 8;
+    }
+    if prefix == 0 {
+        return None;
+    }
+    Some(format!(
+        "{}.{}.{}.{}/{prefix}",
+        octets[0], octets[1], octets[2], octets[3]
+    ))
+}
+
+pub fn normalize_reqwest_no_proxy(raw: &str) -> String {
+    let mut parts = Vec::new();
+    let mut seen = HashSet::new();
+    for base in DEFAULT_NO_PROXY.split(',') {
+        let b = base.trim();
+        if !b.is_empty() && seen.insert(b.to_ascii_lowercase()) {
+            parts.push(b.to_string());
+        }
+    }
+    for raw_item in raw.split([';', ',']) {
+        let item = raw_item.trim();
+        if item.is_empty() || item.eq_ignore_ascii_case("<local>") {
+            continue;
+        }
+        let normalized = if let Some(cidr) = ipv4_wildcard_to_cidr(item) {
+            cidr
+        } else if let Some(rest) = item.strip_prefix("*.") {
+            format!(".{}", rest.trim_start_matches('.'))
+        } else {
+            item.to_string()
         };
-        return SystemProxyDetection {
-            detected: true,
-            source: "env".to_string(),
-            process_name: String::new(),
-            http_proxy: http_p,
-            https_proxy: https_p,
-            all_proxy: env_all,
-            no_proxy: if env_no.is_empty() {
-                DEFAULT_NO_PROXY.to_string()
-            } else {
-                env_no
-            },
-            electron_proxy_server: electron_p,
+        if !normalized.is_empty() && seen.insert(normalized.to_ascii_lowercase()) {
+            parts.push(normalized);
+        }
+    }
+    parts.join(",")
+}
+
+fn attach_proxy_targets(
+    mut builder: reqwest::ClientBuilder,
+    https_target: &str,
+    http_target: &str,
+    all_target: &str,
+    no_proxy_raw: &str,
+) -> reqwest::ClientBuilder {
+    let no_proxy_str = normalize_reqwest_no_proxy(no_proxy_raw);
+    let no_proxy = reqwest::NoProxy::from_string(&no_proxy_str);
+
+    if !https_target.is_empty() {
+        if let Ok(p) = reqwest::Proxy::https(https_target) {
+            builder = builder.proxy(p.no_proxy(no_proxy.clone()));
+        }
+    }
+    if !http_target.is_empty() {
+        if let Ok(p) = reqwest::Proxy::http(http_target) {
+            builder = builder.proxy(p.no_proxy(no_proxy.clone()));
+        }
+    }
+    if !all_target.is_empty() {
+        if let Ok(p) = reqwest::Proxy::all(all_target) {
+            builder = builder.proxy(p.no_proxy(no_proxy));
+        }
+    }
+    builder
+}
+
+/// Applies explicit `cfg.proxy` settings when enabled, or falls back to active
+/// Windows system proxy / environment proxy settings for AGY Dock's own requests.
+pub fn apply_outbound_proxy(
+    builder: reqwest::ClientBuilder,
+    cfg: Option<&AppConfig>,
+) -> reqwest::ClientBuilder {
+    if let Some(app_cfg) = cfg {
+        if app_cfg.proxy.enabled {
+            let http_p = app_cfg.proxy.http_proxy.trim();
+            let https_p = app_cfg.proxy.https_proxy.trim();
+            let all_p = app_cfg.proxy.all_proxy.trim();
+            let elec_p = app_cfg.proxy.electron_proxy_server.trim();
+
+            let https_target = [https_p, http_p, elec_p]
+                .into_iter()
+                .find(|s| !s.is_empty())
+                .unwrap_or("");
+            let http_target = [http_p, https_p, elec_p]
+                .into_iter()
+                .find(|s| !s.is_empty())
+                .unwrap_or("");
+
+            if !https_target.is_empty() || !http_target.is_empty() || !all_p.is_empty() {
+                return attach_proxy_targets(
+                    builder,
+                    https_target,
+                    http_target,
+                    all_p,
+                    &app_cfg.proxy.no_proxy,
+                );
+            }
+        }
+    }
+
+    let os_proxy = detect_os_configured_proxy_sync();
+    if os_proxy.detected {
+        let https_target = if !os_proxy.https_proxy.trim().is_empty() {
+            os_proxy.https_proxy.trim()
+        } else {
+            os_proxy.http_proxy.trim()
         };
+        let http_target = if !os_proxy.http_proxy.trim().is_empty() {
+            os_proxy.http_proxy.trim()
+        } else {
+            os_proxy.https_proxy.trim()
+        };
+        return attach_proxy_targets(
+            builder,
+            https_target,
+            http_target,
+            os_proxy.all_proxy.trim(),
+            &os_proxy.no_proxy,
+        );
+    }
+
+    builder
+}
+
+pub async fn detect_system_proxy() -> SystemProxyDetection {
+    // (a) Windows Registry Internet Settings
+    if let Some(parsed) = detect_registry_proxy_sync() {
+        return parsed;
+    }
+
+    // (b) Environment variables
+    if let Some(env) = detect_env_proxy_sync() {
+        return env;
     }
 
     // (c) Running proxy process + concurrent tokio loopback TCP probe
@@ -1343,6 +1512,7 @@ mod tests {
             author: None,
             homepage: None,
             description: String::new(),
+            categories: Vec::new(),
             enabled: true,
             auto_attach: true,
             plugin_type: "node-cdp".to_string(),
@@ -1499,5 +1669,97 @@ mod tests {
         assert!(targets.sidecar_child_pids.contains(&303));
         assert!(targets.sidecar_child_pids.contains(&304));
         assert!(targets.sidecar_child_pids.contains(&305));
+    }
+
+    #[test]
+    fn normalize_reqwest_no_proxy_converts_windows_patterns() {
+        let out = normalize_reqwest_no_proxy("<local>;*.internal;192.168.*;10.*.*.*;play.googleapis.com");
+        let items: Vec<&str> = out.split(',').collect();
+        assert!(items.contains(&"127.0.0.1"));
+        assert!(items.contains(&"localhost"));
+        assert!(items.contains(&"::1"));
+        assert!(!items.contains(&"<local>"));
+        assert!(items.contains(&".internal"));
+        assert!(items.contains(&"192.168.0.0/16"));
+        assert!(items.contains(&"10.0.0.0/8"));
+        assert!(items.contains(&"play.googleapis.com"));
+    }
+
+    #[tokio::test]
+    async fn apply_outbound_proxy_routes_external_via_proxy_and_bypasses_loopback() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let proxy_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let proxy_addr = proxy_listener.local_addr().unwrap();
+        let proxy_handle = std::thread::spawn(move || {
+            let (mut stream, _) = proxy_listener.accept().unwrap();
+            let mut buf = [0u8; 2048];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let body = "proxied-ok";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            req
+        });
+
+        let direct_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let direct_addr = direct_listener.local_addr().unwrap();
+        let direct_handle = std::thread::spawn(move || {
+            let (mut stream, _) = direct_listener.accept().unwrap();
+            let mut buf = [0u8; 2048];
+            let _ = stream.read(&mut buf);
+            let body = "direct-ok";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        });
+
+        let mut cfg = AppConfig::default();
+        cfg.proxy.enabled = true;
+        cfg.proxy.http_proxy = format!("http://{proxy_addr}");
+        cfg.proxy.no_proxy = "127.0.0.1,localhost,::1".to_string();
+
+        let client = apply_outbound_proxy(
+            reqwest::Client::builder().timeout(Duration::from_secs(3)),
+            Some(&cfg),
+        )
+        .build()
+        .unwrap();
+
+        // External host (example.invalid) should be sent to our mock HTTP proxy
+        let proxied_resp = client
+            .get("http://example.invalid/catalog.json")
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        assert_eq!(proxied_resp, "proxied-ok");
+        let captured_req = proxy_handle.join().unwrap();
+        assert!(
+            captured_req.contains("http://example.invalid/catalog.json")
+                || captured_req.to_ascii_lowercase().contains("host: example.invalid")
+        );
+
+        // Loopback 127.0.0.1 should bypass the proxy and hit direct_listener directly
+        let direct_resp = client
+            .get(format!("http://{direct_addr}/health"))
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        assert_eq!(direct_resp, "direct-ok");
+        direct_handle.join().unwrap();
     }
 }

@@ -152,7 +152,7 @@ fn default_prompt() -> UpdatePrompt {
 pub async fn check_for_updates(paths: &ManagerPaths, timeout_sec: f64) -> UpdateCheckResult {
     let checked_at = Local::now().to_rfc3339();
     let cfg = load_config(paths).unwrap_or_default();
-    let update_cfg = cfg.update.unwrap_or_default();
+    let update_cfg = cfg.update.clone().unwrap_or_default();
 
     let site_url = validate_update_site_url(update_cfg.site_url.as_deref())
         .unwrap_or_else(|_| DEFAULT_UPDATE_SITE_URL.to_string());
@@ -192,11 +192,10 @@ pub async fn check_for_updates(paths: &ManagerPaths, timeout_sec: f64) -> Update
         }
     };
 
-    let client = match Client::builder()
+    let client_builder = Client::builder()
         .timeout(Duration::from_secs_f64(timeout_sec.max(2.0)))
-        .user_agent(format!("AGY-Dock/{current}"))
-        .build()
-    {
+        .user_agent(format!("AGY-Dock/{current}"));
+    let client = match crate::detector::apply_outbound_proxy(client_builder, Some(&cfg)).build() {
         Ok(c) => c,
         Err(err) => {
             return UpdateCheckResult {

@@ -1,13 +1,12 @@
 use crate::config::{
-    is_valid_plugin_id, load_config, read_text_strip_bom, save_config, save_plugin_entry,
-    strip_utf8_bom, valid_log_id_re, write_json_atomic,
+    is_valid_plugin_id, load_config, read_text_strip_bom, save_plugin_entry, strip_utf8_bom,
+    valid_log_id_re, write_json_atomic,
 };
 use crate::detector::{match_plugin_processes, resolve_process_match_needle, snapshot_processes};
 use crate::models::{
-    BundledPackageInfo, ClearLogResult, DeleteLocalDirResult, InstallPackageResult,
-    LocalPluginPackage, LogTailResult, NativePluginInfo, NativeSidecar, PluginConfigEntry,
-    PluginLogInfo, PluginPayload, PluginSettingsPageData, SavePluginSettingsResult,
-    SecurityScanReport,
+    ClearLogResult, InstallPackageResult, LocalPluginPackage, LogTailResult, NativePluginInfo,
+    NativeSidecar, PluginConfigEntry, PluginLogInfo, PluginPayload, PluginSettingsPageData,
+    SavePluginSettingsResult, SecurityScanReport,
 };
 use crate::paths::ManagerPaths;
 use crate::security_scan;
@@ -24,6 +23,40 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use zip::ZipArchive;
 
 pub const SUPPORTED_PACKAGE_EXTS: &[&str] = &["zip", "agypkg", "agy-plugin"];
+pub const VALID_PLUGIN_CATEGORY_CODES: &[&str] = &["ui", "i18n", "monitor", "docs", "fun", "utility"];
+
+pub fn is_valid_plugin_category_code(code: &str) -> bool {
+    VALID_PLUGIN_CATEGORY_CODES.contains(&code)
+}
+
+pub fn normalize_plugin_categories_list(raw: &[String]) -> Vec<String> {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut out = Vec::new();
+    for item in raw {
+        let code = item.trim().to_ascii_lowercase();
+        if code.is_empty() || !is_valid_plugin_category_code(&code) {
+            continue;
+        }
+        if seen.insert(code.clone()) {
+            out.push(code);
+        }
+    }
+    out
+}
+
+pub fn extract_plugin_categories(obj: &serde_json::Map<String, Value>) -> Vec<String> {
+    let mut raw: Vec<String> = Vec::new();
+    if let Some(arr) = obj.get("categories").and_then(|v| v.as_array()) {
+        for item in arr {
+            if let Some(s) = item.as_str() {
+                raw.push(s.to_string());
+            }
+        }
+    } else if let Some(single) = obj.get("category").and_then(|v| v.as_str()) {
+        raw.push(single.to_string());
+    }
+    normalize_plugin_categories_list(&raw)
+}
 
 fn drive_prefix_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -178,6 +211,7 @@ pub fn normalize_plugin_package_manifest(manifest: &Value) -> Result<PluginConfi
         .map(str::trim)
         .unwrap_or("")
         .to_string();
+    let categories = extract_plugin_categories(obj);
     let enabled = obj.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
     let auto_attach = obj.get("autoAttach").and_then(|v| v.as_bool()).unwrap_or(true);
     let plugin_type = obj
@@ -223,6 +257,7 @@ pub fn normalize_plugin_package_manifest(manifest: &Value) -> Result<PluginConfi
         author,
         homepage,
         description,
+        categories,
         enabled,
         auto_attach,
         plugin_type,
@@ -252,6 +287,7 @@ pub struct PluginDirManifest {
     pub name: String,
     pub version: String,
     pub description: String,
+    pub categories: Vec<String>,
     pub author: String,
     pub homepage: String,
     pub has_settings: Option<bool>,
@@ -287,6 +323,12 @@ pub fn read_plugin_dir_manifest(plugin_dir: Option<&Path>) -> PluginDirManifest 
         if out.description.is_empty() {
             if let Some(d) = obj.get("description").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
                 out.description = d.to_string();
+            }
+        }
+        if out.categories.is_empty() {
+            let cats = extract_plugin_categories(&obj);
+            if !cats.is_empty() {
+                out.categories = cats;
             }
         }
         if out.author.is_empty() {
@@ -552,36 +594,6 @@ pub fn read_manifest_from_zip<R: Read + std::io::Seek>(
     Ok((entry, validated, strip_prefix))
 }
 
-pub fn install_plugin_archive<R: Read + std::io::Seek>(
-    paths: &ManagerPaths,
-    archive: &mut ZipArchive<R>,
-    overwrite: bool,
-    source_label: &str,
-) -> Result<InstallPackageResult, String> {
-    install_plugin_archive_with_meta(paths, archive, overwrite, source_label, None, None, None)
-}
-
-pub fn install_plugin_archive_with_meta<R: Read + std::io::Seek>(
-    paths: &ManagerPaths,
-    archive: &mut ZipArchive<R>,
-    overwrite: bool,
-    source_label: &str,
-    install_source: Option<String>,
-    upstream_repo: Option<String>,
-    scan_report: Option<SecurityScanReport>,
-) -> Result<InstallPackageResult, String> {
-    install_plugin_archive_with_meta_and_cancel(
-        paths,
-        archive,
-        overwrite,
-        source_label,
-        install_source,
-        upstream_repo,
-        scan_report,
-        None,
-    )
-}
-
 pub fn install_plugin_archive_with_meta_and_cancel<R: Read + std::io::Seek>(
     paths: &ManagerPaths,
     archive: &mut ZipArchive<R>,
@@ -732,6 +744,11 @@ pub fn install_plugin_archive_with_meta_and_cancel<R: Read + std::io::Seek>(
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| dir_manifest.homepage.clone()),
         description: entry.description.clone(),
+        categories: if !entry.categories.is_empty() {
+            entry.categories.clone()
+        } else {
+            dir_manifest.categories.clone()
+        },
         plugin_type: entry.plugin_type.clone(),
         command: entry.command.clone(),
         launch_args: entry.launch_args.clone(),
@@ -763,57 +780,27 @@ pub fn install_plugin_archive_with_meta_and_cancel<R: Read + std::io::Seek>(
     })
 }
 
-pub fn install_plugin_package_bytes(
-    paths: &ManagerPaths,
-    bytes: &[u8],
-    overwrite: bool,
-    source_label: &str,
-) -> Result<InstallPackageResult, String> {
-    install_plugin_package_bytes_with_options(paths, bytes, overwrite, source_label, None, None, true)
-}
-
-pub fn install_plugin_package_bytes_with_options(
-    paths: &ManagerPaths,
-    bytes: &[u8],
-    overwrite: bool,
-    source_label: &str,
-    install_source: Option<String>,
-    upstream_repo: Option<String>,
-    allow_low_risk: bool,
-) -> Result<InstallPackageResult, String> {
-    install_plugin_package_bytes_with_policy(
-        paths,
-        bytes,
-        overwrite,
-        source_label,
-        install_source,
-        upstream_repo,
-        allow_low_risk,
-        false,
-    )
-}
-
-pub fn install_plugin_package_bytes_with_policy(
-    paths: &ManagerPaths,
-    bytes: &[u8],
-    overwrite: bool,
-    source_label: &str,
-    install_source: Option<String>,
-    upstream_repo: Option<String>,
+fn enforce_scan_policy(
+    report: &SecurityScanReport,
+    install_source: Option<&str>,
     allow_low_risk: bool,
     allow_official_high_risk: bool,
-) -> Result<InstallPackageResult, String> {
-    install_plugin_package_bytes_with_policy_and_cancel(
-        paths,
-        bytes,
-        overwrite,
-        source_label,
-        install_source,
-        upstream_repo,
-        allow_low_risk,
-        allow_official_high_risk,
-        None,
-    )
+) -> Result<(), String> {
+    let official_reviewed_override =
+        allow_official_high_risk && install_source == Some("official");
+    if report.blocked && !official_reviewed_override {
+        let reasons: Vec<String> = report
+            .findings
+            .iter()
+            .filter(|f| f.severity == "high")
+            .map(|f| format!("{}（{}）", f.title, f.file))
+            .collect();
+        return Err(format!("安全筛查拦截：{}", reasons.join("；")));
+    }
+    if report.risk_level == "low" && !allow_low_risk {
+        return Err(format!("安全提示：{}", report.summary));
+    }
+    Ok(())
 }
 
 pub fn install_plugin_package_bytes_with_policy_and_cancel(
@@ -834,20 +821,12 @@ pub fn install_plugin_package_bytes_with_policy_and_cancel(
     if is_cancelled.as_ref().is_some_and(|f| f()) {
         return Err(crate::marketplace::INSTALL_CANCELLED_ERR.to_string());
     }
-    let official_reviewed_override =
-        allow_official_high_risk && install_source.as_deref() == Some("official");
-    if report.blocked && !official_reviewed_override {
-        let reasons: Vec<String> = report
-            .findings
-            .iter()
-            .filter(|f| f.severity == "high")
-            .map(|f| format!("{}（{}）", f.title, f.file))
-            .collect();
-        return Err(format!("安全筛查拦截：{}", reasons.join("；")));
-    }
-    if report.risk_level == "low" && !allow_low_risk {
-        return Err(format!("安全提示：{}", report.summary));
-    }
+    enforce_scan_policy(
+        &report,
+        install_source.as_deref(),
+        allow_low_risk,
+        allow_official_high_risk,
+    )?;
     let cursor = std::io::Cursor::new(bytes);
     let mut archive = ZipArchive::new(cursor).map_err(|e| format!("无效的 ZIP 插件包: {e}"))?;
     install_plugin_archive_with_meta_and_cancel(
@@ -880,14 +859,6 @@ pub fn scan_local_plugin_package(package_path: &str) -> Result<SecurityScanRepor
     security_scan::scan_zip_file(&raw_pkg)
 }
 
-pub fn install_plugin_package(
-    paths: &ManagerPaths,
-    package_path: &str,
-    overwrite: bool,
-) -> Result<InstallPackageResult, String> {
-    install_plugin_package_with_options(paths, package_path, overwrite, true)
-}
-
 pub fn install_plugin_package_with_options(
     paths: &ManagerPaths,
     package_path: &str,
@@ -909,84 +880,21 @@ pub fn install_plugin_package_with_options(
         ));
     }
 
-    let bytes = fs::read(&raw_pkg).map_err(|e| format!("读取插件包失败: {e}"))?;
-    install_plugin_package_bytes_with_options(
+    let report = security_scan::scan_zip_file(&raw_pkg)?;
+    enforce_scan_policy(&report, Some("local-file"), allow_low_risk, false)?;
+    let file = fs::File::open(&raw_pkg).map_err(|e| format!("读取插件包失败: {e}"))?;
+    let mut archive = ZipArchive::new(std::io::BufReader::new(file))
+        .map_err(|e| format!("无效的 ZIP 插件包: {e}"))?;
+    install_plugin_archive_with_meta_and_cancel(
         paths,
-        &bytes,
+        &mut archive,
         overwrite,
         "local-file",
         Some("local-file".to_string()),
         None,
-        allow_low_risk,
+        Some(report),
+        None,
     )
-}
-
-pub fn list_bundled_packages(paths: &ManagerPaths) -> Vec<BundledPackageInfo> {
-    let pkg_dir = paths.assets_dir.join("plugin-packages");
-    if !pkg_dir.is_dir() {
-        return Vec::new();
-    }
-    let cfg = load_config(paths).unwrap_or_default();
-    let installed_map: HashMap<String, &PluginConfigEntry> = cfg
-        .plugins
-        .iter()
-        .map(|p| (p.id.to_lowercase(), p))
-        .collect();
-
-    let Ok(entries) = fs::read_dir(&pkg_dir) else {
-        return Vec::new();
-    };
-    let mut items = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(str::to_lowercase)
-            .unwrap_or_default();
-        if !SUPPORTED_PACKAGE_EXTS.iter().any(|e| *e == ext) {
-            continue;
-        }
-        let Ok(file) = fs::File::open(&path) else {
-            continue;
-        };
-        let Ok(mut archive) = ZipArchive::new(file) else {
-            continue;
-        };
-        let Ok((manifest, _, _)) = read_manifest_from_zip(&mut archive) else {
-            continue;
-        };
-        let installed_entry = installed_map.get(&manifest.id.to_lowercase()).copied();
-        let installed = installed_entry.is_some() || paths.plugins_dir.join(&manifest.id).is_dir();
-        let installed_version = if installed {
-            resolve_plugin_version(&paths.base_dir, installed_entry, None, None)
-        } else {
-            String::new()
-        };
-        let filename = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("")
-            .to_string();
-        items.push(BundledPackageInfo {
-            filename,
-            path: path.to_string_lossy().into_owned(),
-            id: manifest.id,
-            name: manifest.name,
-            version: manifest.version.unwrap_or_default(),
-            author: manifest.author.unwrap_or_default(),
-            description: manifest.description,
-            plugin_type: manifest.plugin_type,
-            installed,
-            installed_version,
-        });
-    }
-
-    items.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    items
 }
 
 pub fn discover_local_plugins(
@@ -1493,79 +1401,6 @@ pub fn delete_local_plugin_dir_safely(
     Ok(clean_canonical_display(&cand))
 }
 
-pub fn delete_local_plugin_dir(
-    paths: &ManagerPaths,
-    dir_name: &str,
-) -> Result<DeleteLocalDirResult, String> {
-    let clean_name = dir_name.trim();
-    if clean_name.is_empty()
-        || clean_name == "."
-        || clean_name == ".."
-        || clean_name.starts_with('.')
-        || clean_name.contains('/')
-        || clean_name.contains('\\')
-        || clean_name.contains("..")
-        || clean_name.contains(':')
-        || clean_name.contains('\0')
-    {
-        return Err("非法的本地插件目录名".to_string());
-    }
-
-    if !paths.plugins_dir.is_dir() {
-        return Err("plugins 目录不存在".to_string());
-    }
-    let root = fs::canonicalize(&paths.plugins_dir)
-        .map_err(|e| format!("解析 plugins 目录失败: {e}"))?;
-    let target_dir = paths.plugins_dir.join(clean_name);
-    if !target_dir.exists() || !target_dir.is_dir() {
-        return Err(format!("本地插件目录不存在: {clean_name}"));
-    }
-    let target_canon = fs::canonicalize(&target_dir)
-        .map_err(|e| format!("解析本地插件目录失败: {e}"))?;
-    if target_canon == root || target_canon.parent() != Some(root.as_path()) {
-        return Err("安全限制：仅允许删除 plugins 目录下的直接子目录".to_string());
-    }
-
-    let mut cfg = load_config(paths)?;
-    let mut unregistered_ids = Vec::new();
-    let mut keep_plugins = Vec::with_capacity(cfg.plugins.len());
-
-    for p in cfg.plugins {
-        let dir_matches = resolve_plugin_dir(&paths.base_dir, Some(&p))
-            .and_then(|d| fs::canonicalize(d).ok())
-            .map(|c| c == target_canon)
-            .unwrap_or(false);
-        let id_matches = p.id.eq_ignore_ascii_case(clean_name);
-        if dir_matches || id_matches {
-            unregistered_ids.push(p.id.clone());
-        } else {
-            keep_plugins.push(p);
-        }
-    }
-
-    for pid in &unregistered_ids {
-        let _ = supervisor::stop_plugin(paths, pid);
-    }
-
-    if !unregistered_ids.is_empty() {
-        cfg.plugins = keep_plugins;
-        save_config(paths, &cfg)?;
-    }
-
-    let deleted_path = delete_local_plugin_dir_safely(paths, &target_dir)?;
-    paths.log_info(&format!(
-        "已删除本地插件目录: {deleted_path} (注销插件: {:?})",
-        unregistered_ids
-    ));
-
-    Ok(DeleteLocalDirResult {
-        dir: clean_name.to_string(),
-        path: deleted_path,
-        deleted: true,
-        unregistered_ids,
-    })
-}
-
 pub fn read_plugin_settings_json(plugin_dir: &Path) -> Value {
     let settings_path = plugin_dir.join("settings.json");
     if settings_path.is_file() {
@@ -1606,6 +1441,7 @@ pub fn load_plugin_settings_page(
             plugin_id: clean_id.to_string(),
             has_settings: false,
             settings_entry: None,
+            settings_frame_url: None,
             html: String::new(),
             settings: Value::Object(serde_json::Map::new()),
             running: false,
@@ -1628,6 +1464,7 @@ pub fn load_plugin_settings_page(
             plugin_id: clean_id.to_string(),
             has_settings: false,
             settings_entry: None,
+            settings_frame_url: None,
             html: String::new(),
             settings: Value::Object(serde_json::Map::new()),
             running,
@@ -1639,6 +1476,7 @@ pub fn load_plugin_settings_page(
             plugin_id: clean_id.to_string(),
             has_settings: false,
             settings_entry: None,
+            settings_frame_url: None,
             html: String::new(),
             settings: Value::Object(serde_json::Map::new()),
             running,
@@ -1652,6 +1490,7 @@ pub fn load_plugin_settings_page(
         plugin_id: clean_id.to_string(),
         has_settings: true,
         settings_entry,
+        settings_frame_url: None,
         html,
         settings,
         running,
@@ -1720,6 +1559,7 @@ pub fn save_plugin_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::save_config;
     use serde_json::json;
 
     #[test]
@@ -1837,6 +1677,7 @@ mod tests {
             author: Some("HaoAn".to_string()),
             homepage: None,
             description: String::new(),
+            categories: Vec::new(),
             enabled: true,
             auto_attach: true,
             plugin_type: "node-cdp".to_string(),
@@ -1855,21 +1696,15 @@ mod tests {
         });
         save_config(&paths, &cfg).unwrap();
 
-        for bad in ["", ".", "..", "../escape", "a/b", r"a\b", "C:foo", ".hidden-dir", "nonexistent"] {
-            assert!(delete_local_plugin_dir(&paths, bad).is_err(), "should reject {bad:?}");
-        }
         assert!(delete_local_plugin_dir_safely(&paths, &paths.plugins_dir).is_err());
         assert!(delete_local_plugin_dir_safely(&paths, &root).is_err());
+        assert!(delete_local_plugin_dir_safely(&paths, &paths.plugins_dir.join("nonexistent")).is_err());
+        assert!(delete_local_plugin_dir_safely(&paths, &paths.plugins_dir.join("..")).is_err());
 
-        let res = delete_local_plugin_dir(&paths, "demo-local").unwrap();
-        assert!(res.deleted);
-        assert_eq!(res.dir, "demo-local");
-        assert_eq!(res.unregistered_ids, vec!["demo-local".to_string()]);
+        let deleted = delete_local_plugin_dir_safely(&paths, &paths.plugins_dir.join("demo-local")).unwrap();
+        assert!(deleted.ends_with("demo-local"));
         assert!(!root.join("plugins").join("demo-local").exists());
         assert!(root.join("plugins").join("keep-other").is_dir());
-
-        let reloaded = load_config(&paths).unwrap();
-        assert!(reloaded.plugins.is_empty());
 
         let _ = fs::remove_dir_all(&root);
     }
@@ -1905,6 +1740,7 @@ mod tests {
             author: Some("HaoAn".to_string()),
             homepage: None,
             description: String::new(),
+            categories: Vec::new(),
             enabled: true,
             auto_attach: true,
             plugin_type: "node-cdp".to_string(),
@@ -2086,7 +1922,7 @@ mod tests {
         let pkg_bytes = buf.into_inner();
 
         // Blocked for local-file and third-party even if override bool is set
-        assert!(install_plugin_package_bytes_with_policy(
+        assert!(install_plugin_package_bytes_with_policy_and_cancel(
             &paths,
             &pkg_bytes,
             true,
@@ -2095,10 +1931,11 @@ mod tests {
             None,
             true,
             true,
+            None,
         )
         .is_err());
 
-        assert!(install_plugin_package_bytes_with_policy(
+        assert!(install_plugin_package_bytes_with_policy_and_cancel(
             &paths,
             &pkg_bytes,
             true,
@@ -2107,11 +1944,12 @@ mod tests {
             Some("alice/demo".to_string()),
             true,
             true,
+            None,
         )
         .is_err());
 
         // Blocked for official when policy flag is false
-        assert!(install_plugin_package_bytes_with_policy(
+        assert!(install_plugin_package_bytes_with_policy_and_cancel(
             &paths,
             &pkg_bytes,
             true,
@@ -2120,11 +1958,12 @@ mod tests {
             None,
             true,
             false,
+            None,
         )
         .is_err());
 
         // Allowed for verified official source when maintainer approved
-        let ok = install_plugin_package_bytes_with_policy(
+        let ok = install_plugin_package_bytes_with_policy_and_cancel(
             &paths,
             &pkg_bytes,
             true,
@@ -2133,6 +1972,7 @@ mod tests {
             None,
             true,
             true,
+            None,
         )
         .unwrap();
         assert_eq!(ok.plugin.id, "alice.special-helper");

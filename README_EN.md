@@ -1,6 +1,6 @@
 <div align="center">
 
-# AGY Dock (`AGY-Dock` v2.10.2)
+# AGY Dock (`AGY-Dock` v2.11.0)
 
 **AGY Dock** (formerly *AGY Plugin Manager* / `AGY-Launcher`) is a decoupled Windows desktop control center, process supervisor, and Chrome DevTools Protocol (CDP) bridge launcher for **Google Antigravity IDE**.
 
@@ -19,10 +19,13 @@ AGY Dock launches **Google Antigravity IDE** cleanly with on-demand proxy inject
 ### Key Capabilities
 
 - **Clean Host Isolation**: User data (`plugins.json`, `plugins/`, `logs/`, `account-quota-cache.json`) lives under `%LOCALAPPDATA%\AGY-Plugin-Manager` (or next to the executable in portable mode when `plugins.json` or `.portable` is present), separated from bundled binaries.
-- **Dual-Track Plugin Marketplace**:
-  - **Official Marketplace** ([`plugins-catalog.json`](plugins-catalog.json)): Verified plugins audited or maintained for AGY Dock.
-  - **Third-Party Marketplace** ([`third-party-catalog.json`](third-party-catalog.json)): Community plugins hosted in external GitHub repositories with automated two-tier static security screening (`Low`, `Medium`, `High` risk ratings + sensitive capability tags) and custom private repository feeds.
+- **Dual-Track Plugin Marketplace** (standalone GitHub repository per plugin with automated release sync):
+  - **Official Marketplace** ([`plugins-catalog.json`](plugins-catalog.json)): Verified plugins reviewed by maintainers or maintained under the [`antigravity-dock-plugins-community`](https://github.com/antigravity-dock-plugins-community) organization, with automated hourly release sync after approval.
+  - **Third-Party Marketplace** ([`third-party-catalog.json`](third-party-catalog.json)): Community plugins hosted in standalone GitHub repositories with automated static security screening (risk ratings + sensitive capability disclosures), automated publishing, and hourly release sync.
   - **One-Click Plugin Submission**: Submit official or third-party plugins via GitHub Issue forms or the in-app **Quick Submit** workflow, backed by automated release validation and upstream release synchronization.
+- **Antigravity Sidebar Plugin Hub, MCP & Skills Marketplaces**:
+  - Embeds **AGY Dock Plugin Hub** directly inside the Antigravity sidebar so you can browse marketplaces, install/manage plugins, and inspect logs without opening the desktop window first.
+  - Adds curated **MCP Server Marketplace** and **Official Skills Marketplace** (synced automatically from the GitHub MCP Registry and official vendor repositories), multi-category filtering, and a live **Context Budget** meter.
 - **Multiple Plugin Runtimes & Safe Bridge**:
   - Supports `node-cdp`, `exe-cdp`, `node-companion`, `ps-companion`, `py-companion`, and `custom` plugins.
   - **Manager Safe Process Bridge**: Companion plugins receive a loopback endpoint (`AGY_BRIDGE_URL`) for permissioned local operations without granting raw unconstrained host access.
@@ -62,14 +65,14 @@ Each package carries a root `agy-plugin.json` manifest (`schemaVersion: 1`). See
 
 ### Option 1: Standalone Windows Setup Installer (Recommended)
 
-1. Download or build `dist-release/AGY-Dock-Setup-v2.10.2.exe`.
+1. Download or build `dist-release/AGY-Dock-Setup-v2.11.0.exe`.
 2. Run the setup wizard:
    - Automatically detects your local `Antigravity.exe` installation (with manual browse override).
    - Installs clean manager binaries to `%LOCALAPPDATA%\AGY-Plugin-Manager` by default while preserving existing configurations and plugins on upgrade.
    - Creates **Desktop** and **Start Menu** shortcuts (`AGY Dock`), then launches immediately.
 3. Silent installation for automation or CI:
    ```powershell
-   .\AGY-Dock-Setup-v2.10.2.exe /S
+   .\AGY-Dock-Setup-v2.11.0.exe /S
    ```
 
 ### Option 2: Installing Plugins (Marketplace or Drag-and-Drop)

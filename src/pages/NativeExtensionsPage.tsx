@@ -3,6 +3,7 @@ import { ChevronRight, FolderOpen, RefreshCw, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { NativeMonogram } from "../components/BrandMark";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { ContextBudgetMeter } from "../components/ContextBudgetMeter";
 import {
   MOTION_EASE,
   SearchInput,
@@ -15,8 +16,9 @@ import { NativeRulesTab } from "../components/NativeRulesTab";
 import { NativeSkillsTab } from "../components/NativeSkillsTab";
 import { formatErrorMessage } from "../lib/format";
 import { useI18n } from "../lib/i18n";
-import { ipc, isTauriRuntime } from "../lib/ipc";
+import { hasBackendRuntime, ipc } from "../lib/ipc";
 import type {
+  CustomizationContextBudget,
   McpOverview,
   NativePluginInfo,
   ProjectRulesOverview,
@@ -66,8 +68,20 @@ export function NativeExtensionsPage({
   const [rulesOverview, setRulesOverview] = useState<ProjectRulesOverview | null>(null);
   const [rulesLoading, setRulesLoading] = useState(false);
 
+  const [contextBudget, setContextBudget] = useState<CustomizationContextBudget | null>(null);
+
+  const loadContextBudget = useCallback(async () => {
+    if (!hasBackendRuntime()) return;
+    try {
+      const res = await ipc.getCustomizationContextBudget();
+      setContextBudget(res);
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
   const loadMcp = useCallback(async () => {
-    if (!isTauriRuntime()) return;
+    if (!hasBackendRuntime()) return;
     setMcpLoading(true);
     try {
       const res = await ipc.getMcpOverview();
@@ -80,7 +94,7 @@ export function NativeExtensionsPage({
   }, [onToast, t]);
 
   const loadSkills = useCallback(async () => {
-    if (!isTauriRuntime()) return;
+    if (!hasBackendRuntime()) return;
     setSkillsLoading(true);
     try {
       const res = await ipc.listSkills();
@@ -93,7 +107,7 @@ export function NativeExtensionsPage({
   }, [onToast, t]);
 
   const loadRules = useCallback(async () => {
-    if (!isTauriRuntime()) return;
+    if (!hasBackendRuntime()) return;
     setRulesLoading(true);
     try {
       const res = await ipc.listProjectRules();
@@ -106,20 +120,22 @@ export function NativeExtensionsPage({
   }, [onToast, t]);
 
   const refreshAllNativeAssets = useCallback(async () => {
-    if (!isTauriRuntime()) return;
+    if (!hasBackendRuntime()) return;
     await Promise.all([
       ipc.listNativePlugins().then(onNativePluginsUpdated).catch(() => {}),
       loadMcp(),
       loadSkills(),
       loadRules(),
+      loadContextBudget(),
     ]);
-  }, [loadMcp, loadRules, loadSkills, onNativePluginsUpdated]);
+  }, [loadContextBudget, loadMcp, loadRules, loadSkills, onNativePluginsUpdated]);
 
   useEffect(() => {
     loadMcp();
     loadSkills();
     loadRules();
-  }, [loadMcp, loadSkills, loadRules]);
+    loadContextBudget();
+  }, [loadContextBudget, loadMcp, loadSkills, loadRules]);
 
   const handlePickProject = async () => {
     try {
@@ -146,6 +162,7 @@ export function NativeExtensionsPage({
         "ok",
       );
       loadMcp();
+      loadContextBudget();
     } catch (err) {
       onToast(t(`切换扩展状态失败：${formatErrorMessage(err)}`, `Failed to toggle extension: ${formatErrorMessage(err)}`), "error");
     } finally {
@@ -165,7 +182,7 @@ export function NativeExtensionsPage({
         t(`已卸载原生扩展「${plugin.name}」`, `Uninstalled native extension "${plugin.name}"`),
         "ok",
       );
-      await Promise.all([loadMcp(), loadSkills()]);
+      await Promise.all([loadMcp(), loadSkills(), loadContextBudget()]);
     } catch (err) {
       setDeletePluginTarget(null);
       onToast(t(`卸载扩展失败：${formatErrorMessage(err)}`, `Failed to uninstall extension: ${formatErrorMessage(err)}`), "error");
@@ -230,14 +247,12 @@ export function NativeExtensionsPage({
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       {/* Unified Top Section Header */}
-      <div className="agy-card flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-        <div className="flex items-center gap-2.5">
+      <div className="agy-card relative z-30 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">
             {t("AGY 原生管理", "AGY Native")}
           </h2>
-          <span className="hidden font-mono-code text-[11.5px] text-[var(--text-faint)] xl:inline">
-            ~/.gemini/config
-          </span>
+          {contextBudget && <ContextBudgetMeter budget={contextBudget} />}
         </div>
 
         <SegmentedControl
@@ -423,8 +438,14 @@ export function NativeExtensionsPage({
         <NativeMcpTab
           overview={mcpOverview}
           loading={mcpLoading}
-          onRefresh={loadMcp}
-          onUpdated={setMcpOverview}
+          onRefresh={() => {
+            void loadMcp();
+            void loadContextBudget();
+          }}
+          onUpdated={(next) => {
+            setMcpOverview(next);
+            void loadContextBudget();
+          }}
           onOpenNativePlugin={onOpenDetail}
           onToast={onToast}
         />
@@ -434,7 +455,10 @@ export function NativeExtensionsPage({
         <NativeSkillsTab
           skills={skills}
           loading={skillsLoading}
-          onRefresh={loadSkills}
+          onRefresh={() => {
+            void loadSkills();
+            void loadContextBudget();
+          }}
           onPickProject={handlePickProject}
           onOpenUrl={onOpenUrl}
           onToast={onToast}

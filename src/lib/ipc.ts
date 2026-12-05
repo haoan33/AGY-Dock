@@ -5,28 +5,25 @@ import {
   TAURI_EVENTS,
   type AccountQuotaSnapshot,
   type AntigravityDetectResult,
-  type AutoProxyResult,
-  type BundledPackageInfo,
   type CleanupResult,
   type ClearLogResult,
-  type CustomMarketplaceRepo,
-  type DeleteLocalDirResult,
+  type CustomizationContextBudget,
   type DeletePluginResult,
   type FileFilterSpec,
+  type InstallMcpServerPayload,
   type InstallPackageResult,
+  type InstallSkillPayload,
   type LanguageMode,
   type LaunchResult,
   type LifecycleConfig,
-  type LocalPluginPackage,
   type LogTailResult,
   type McpEndpointProbe,
+  type McpMarketplaceResult,
   type McpOverview,
   type NativePluginInfo,
   type OverviewSnapshot,
   type PluginActionResult,
   type PluginConfigEntry,
-  type PluginPayload,
-  type PluginRuntimeStatus,
   type PluginSettingsPageData,
   type ProjectRulesOverview,
   type ProxyConfig,
@@ -40,6 +37,7 @@ import {
   type ShortcutResult,
   type SkillDetail,
   type SkillInfo,
+  type SkillMarketplaceResult,
   type StorageDeleteResult,
   type StorageInventory,
   type StorageScanProgress,
@@ -56,11 +54,30 @@ import {
 
 import { tr } from "./i18n";
 
+export type CommandBridge = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+
+let customCommandBridge: CommandBridge | null = null;
+
+export function setCustomCommandBridge(bridge: CommandBridge | null): void {
+  customCommandBridge = bridge;
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+export function isMcpAppRuntime(): boolean {
+  return customCommandBridge !== null;
+}
+
+export function hasBackendRuntime(): boolean {
+  return isTauriRuntime() || isMcpAppRuntime();
+}
+
 async function callCommand<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (customCommandBridge) {
+    return customCommandBridge<T>(cmd, args);
+  }
   if (!isTauriRuntime()) {
     throw new Error(
       tr(
@@ -76,11 +93,6 @@ export const ipc = {
   getOverview: () => callCommand<OverviewSnapshot>(TAURI_COMMANDS.GET_OVERVIEW),
 
   listNativePlugins: () => callCommand<NativePluginInfo[]>(TAURI_COMMANDS.LIST_NATIVE_PLUGINS),
-
-  discoverLocalPlugins: (plugins?: PluginRuntimeStatus[]) =>
-    callCommand<LocalPluginPackage[]>(TAURI_COMMANDS.DISCOVER_LOCAL_PLUGINS, plugins ? { plugins } : undefined),
-
-  listBundledPackages: () => callCommand<BundledPackageInfo[]>(TAURI_COMMANDS.LIST_BUNDLED_PACKAGES),
 
   launchAntigravityAndAttach: (focusIfRunning = true) =>
     callCommand<LaunchResult>(TAURI_COMMANDS.LAUNCH_ANTIGRAVITY_AND_ATTACH, { focusIfRunning }),
@@ -102,17 +114,11 @@ export const ipc = {
   togglePlugin: (pluginId: string, enabled?: boolean) =>
     callCommand<PluginConfigEntry>(TAURI_COMMANDS.TOGGLE_PLUGIN, { pluginId, enabled }),
 
-  savePluginEntry: (mode: "create" | "edit", payload: PluginPayload) =>
-    callCommand<PluginConfigEntry>(TAURI_COMMANDS.SAVE_PLUGIN_ENTRY, { mode, payload }),
-
   deletePluginEntry: (pluginId: string, deleteFiles = false) =>
     callCommand<DeletePluginResult>(TAURI_COMMANDS.DELETE_PLUGIN_ENTRY, {
       pluginId,
       deleteFiles,
     }),
-
-  deleteLocalPluginDir: (dirName: string) =>
-    callCommand<DeleteLocalDirResult>(TAURI_COMMANDS.DELETE_LOCAL_PLUGIN_DIR, { dirName }),
 
   installPluginPackage: (packagePath: string, overwrite = true, allowLowRisk = true) =>
     callCommand<InstallPackageResult>(TAURI_COMMANDS.INSTALL_PLUGIN_PACKAGE, {
@@ -124,8 +130,48 @@ export const ipc = {
   scanLocalPluginPackage: (packagePath: string) =>
     callCommand<SecurityScanReport>(TAURI_COMMANDS.SCAN_LOCAL_PLUGIN_PACKAGE, { packagePath }),
 
+  stageDroppedPackageBegin: (fileName: string, totalSize: number) =>
+    callCommand<{ uploadId: string }>(TAURI_COMMANDS.STAGE_DROPPED_PACKAGE_BEGIN, {
+      fileName,
+      totalSize,
+    }),
+
+  stageDroppedPackageChunk: (uploadId: string, chunkBase64: string) =>
+    callCommand<boolean>(TAURI_COMMANDS.STAGE_DROPPED_PACKAGE_CHUNK, {
+      uploadId,
+      chunkBase64,
+    }),
+
+  scanStagedPluginPackage: (uploadId: string) =>
+    callCommand<SecurityScanReport>(TAURI_COMMANDS.SCAN_STAGED_PLUGIN_PACKAGE, { uploadId }),
+
+  installStagedPluginPackage: (uploadId: string, overwrite = true, allowLowRisk = true) =>
+    callCommand<InstallPackageResult>(TAURI_COMMANDS.INSTALL_STAGED_PLUGIN_PACKAGE, {
+      uploadId,
+      overwrite,
+      allowLowRisk,
+    }),
+
+  discardStagedPluginPackage: (uploadId: string) =>
+    callCommand<boolean>(TAURI_COMMANDS.DISCARD_STAGED_PLUGIN_PACKAGE, { uploadId }),
+
   fetchRemoteMarketplace: (force = false) =>
     callCommand<RemoteMarketplaceResult>(TAURI_COMMANDS.FETCH_REMOTE_MARKETPLACE, { force }),
+
+  fetchMcpMarketplace: (force = false) =>
+    callCommand<McpMarketplaceResult>(TAURI_COMMANDS.FETCH_MCP_MARKETPLACE, { force }),
+
+  installMarketplaceMcp: (payload: InstallMcpServerPayload) =>
+    callCommand<McpOverview>(TAURI_COMMANDS.INSTALL_MARKETPLACE_MCP, { payload }),
+
+  fetchSkillMarketplace: (force = false) =>
+    callCommand<SkillMarketplaceResult>(TAURI_COMMANDS.FETCH_SKILL_MARKETPLACE, { force }),
+
+  installMarketplaceSkill: (payload: InstallSkillPayload) =>
+    callCommand<SkillInfo[]>(TAURI_COMMANDS.INSTALL_MARKETPLACE_SKILL, { payload }),
+
+  getCustomizationContextBudget: () =>
+    callCommand<CustomizationContextBudget>(TAURI_COMMANDS.GET_CUSTOMIZATION_CONTEXT_BUDGET),
 
   installRemotePlugin: (
     pluginId: string,
@@ -147,21 +193,6 @@ export const ipc = {
 
   markMarketplaceSeen: (pluginIds: string[]) =>
     callCommand<void>(TAURI_COMMANDS.MARK_MARKETPLACE_SEEN, { pluginIds }),
-
-  addCustomMarketplaceRepo: (repoInput: string, label?: string) =>
-    callCommand<CustomMarketplaceRepo[]>(TAURI_COMMANDS.ADD_CUSTOM_MARKETPLACE_REPO, {
-      repoInput,
-      label: label || null,
-    }),
-
-  removeCustomMarketplaceRepo: (repo: string) =>
-    callCommand<CustomMarketplaceRepo[]>(TAURI_COMMANDS.REMOVE_CUSTOM_MARKETPLACE_REPO, { repo }),
-
-  toggleCustomMarketplaceRepo: (repo: string, enabled: boolean) =>
-    callCommand<CustomMarketplaceRepo[]>(TAURI_COMMANDS.TOGGLE_CUSTOM_MARKETPLACE_REPO, {
-      repo,
-      enabled,
-    }),
 
   preflightThirdPartySubmission: (repoInput: string, pluginName: string) =>
     callCommand<ThirdPartyPreflightResult>(TAURI_COMMANDS.PREFLIGHT_THIRD_PARTY_SUBMISSION, {
@@ -190,8 +221,6 @@ export const ipc = {
 
   detectSystemProxy: () => callCommand<SystemProxyDetection>(TAURI_COMMANDS.DETECT_SYSTEM_PROXY),
 
-  autoDetectAndSaveProxy: () => callCommand<AutoProxyResult>(TAURI_COMMANDS.AUTO_DETECT_AND_SAVE_PROXY),
-
   saveProxyConfig: (proxy: ProxyConfig) =>
     callCommand<ProxyConfig>(TAURI_COMMANDS.SAVE_PROXY_CONFIG, { proxy }),
 
@@ -202,6 +231,7 @@ export const ipc = {
     theme?: ThemeMode;
     minimizeToTray?: boolean;
     language?: LanguageMode;
+    agySidebarHubEnabled?: boolean;
   }) => callCommand<UiPreferences>(TAURI_COMMANDS.SAVE_UI_PREFERENCES, prefs),
 
   readLogTail: (logId: string, tailLines = 200) =>
@@ -345,6 +375,11 @@ export const ipc = {
   removeCachedQuotaAccount: (accountKey: string) =>
     callCommand<AccountQuotaSnapshot>(TAURI_COMMANDS.REMOVE_CACHED_QUOTA_ACCOUNT, { accountKey }),
   getTokenUsage: () => callCommand<TokenUsageSnapshot>(TAURI_COMMANDS.GET_TOKEN_USAGE),
+  openAgyDockDesktop: () => callCommand<boolean>(TAURI_COMMANDS.OPEN_AGY_DOCK_DESKTOP),
+  relaunchAntigravityPluginMode: () =>
+    callCommand<boolean>(TAURI_COMMANDS.RELAUNCH_ANTIGRAVITY_PLUGIN_MODE),
+  getRemoteInstallProgress: () =>
+    callCommand<RemoteInstallProgress[]>(TAURI_COMMANDS.GET_REMOTE_INSTALL_PROGRESS),
 };
 
 export const events = {

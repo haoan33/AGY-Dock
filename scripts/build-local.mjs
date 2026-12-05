@@ -159,6 +159,24 @@ if (existsSync(srcExampleCfg) && statSync(srcExampleCfg).isFile()) {
   copyFileSync(srcExampleCfg, dstExampleCfg);
 }
 
+const srcMcpCatalog = resolve(root, 'mcp-catalog.json');
+const dstMcpCatalog = join(installDir, 'mcp-catalog.json');
+if (existsSync(srcMcpCatalog) && statSync(srcMcpCatalog).isFile()) {
+  copyFileSync(srcMcpCatalog, dstMcpCatalog);
+}
+
+const srcSkillsCatalog = resolve(root, 'skills-catalog.json');
+const dstSkillsCatalog = join(installDir, 'skills-catalog.json');
+if (existsSync(srcSkillsCatalog) && statSync(srcSkillsCatalog).isFile()) {
+  copyFileSync(srcSkillsCatalog, dstSkillsCatalog);
+}
+
+try {
+  execFileSync(targetExe, ['--sync-hub'], { stdio: 'ignore' });
+} catch {
+  // best-effort sync of Antigravity sidebar Plugin Hub
+}
+
 const sizeMb = (statSync(targetExe).size / (1024 * 1024)).toFixed(2);
 console.log(`[build:local] 热更新完成：${targetExe} (${sizeMb} MB)`);
 console.log(

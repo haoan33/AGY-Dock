@@ -9,6 +9,10 @@
       "version": "2.0.1",
       "author": "wsnmm3",
       "description": "独立的 Antigravity 划词翻译插件——选中英文先弹出「翻译」按钮，点击才发起翻译，支持长文本分段与浅/深色双主题。",
+      "categories": [
+        "i18n",
+        "utility"
+      ],
       "type": "node-cdp",
       "downloadUrl": "https://github.com/wsnmm3/agy-selection-translate/releases/download/v2.0.1/wsnmm3.agy-selection-translate-v2.0.1.zip",
       "homepage": "https://github.com/wsnmm3/agy-selection-translate",

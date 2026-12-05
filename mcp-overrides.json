@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "description": "Manual Chinese overrides and category refinements for MCP Registry servers. Never overwritten by sync-mcp-registry.mjs.",
+  "overrides": {
+    "microsoft/markitdown": {
+      "nameZh": "MarkItDown 文档转 Markdown",
+      "descriptionZh": "将 PDF、Word、Excel、PPT、图片、音频等各类文件快速转换为 Markdown 格式。",
+      "categories": ["docs", "ai"]
+    },
+    "io.github.netdata/mcp-server": {
+      "nameZh": "Netdata 实时运维监控",
+      "descriptionZh": "实时基础设施与服务器监控，支持指标、日志、告警及异常检测。",
+      "categories": ["cloud", "dev"]
+    },
+    "io.github.upstash/context7": {
+      "nameZh": "Context7 最新代码文档",
+      "descriptionZh": "实时获取各主流开发框架与工具库的最新版本官方文档和代码示例，避免 AI 写出过时代码。",
+      "categories": ["dev", "docs"]
+    },
+    "io.github.ChromeDevTools/chrome-devtools-mcp": {
+      "nameZh": "Chrome 开发者工具 MCP",
+      "descriptionZh": "让 AI 直接操控与调试 Chrome 浏览器，查看网页元素、控制台报错、网络请求和性能分析。",
+      "categories": ["browser", "dev"]
+    },
+    "microsoft/playwright-mcp": {
+      "nameZh": "Playwright 浏览器自动化",
+      "descriptionZh": "基于网页结构树操控浏览器，实现网页自动化测试、表单操作与内容提取。",
+      "categories": ["browser", "dev"]
+    },
+    "github/github-mcp-server": {
+      "nameZh": "GitHub 官方 MCP",
+      "descriptionZh": "直接连接 GitHub，管理代码仓库、议题、拉取请求、工作流和代码搜索。",
+      "categories": ["dev"]
+    },
+    "io.github.github/github-mcp-server": {
+      "nameZh": "GitHub 官方 MCP",
+      "descriptionZh": "直接连接 GitHub，管理代码仓库、议题、拉取请求、工作流和代码搜索。",
+      "categories": ["dev"]
+    },
+    "coplaydev/unity-mcp": {
+      "nameZh": "Unity 引擎联动 MCP",
+      "descriptionZh": "连接 Unity 编辑器，通过对话直接操作场景、脚本、资源与游戏对象。",
+      "categories": ["design", "dev"]
+    },
+    "io.github.figma/mcp-server": {
+      "nameZh": "Figma 设计稿 MCP",
+      "descriptionZh": "直接读取 Figma 设计稿结构、样式与组件信息，辅助高精度还原前端页面。",
+      "categories": ["design", "dev"]
+    },
+    "com.notion/mcp": {
+      "nameZh": "Notion 笔记与知识库",
+      "descriptionZh": "搜索、读取、创建和编辑 Notion 页面、数据库与团队知识库。",
+      "categories": ["docs"]
+    },
+    "com.supabase/mcp": {
+      "nameZh": "Supabase 数据库与后端",
+      "descriptionZh": "管理 Supabase 项目、执行数据库查询、查看表结构与边缘函数。",
+      "categories": ["database", "cloud"]
+    },
+    "com.cloudflare.mcp/mcp": {
+      "nameZh": "Cloudflare 云平台 MCP",
+      "descriptionZh": "管理 Cloudflare Workers、KV/D1/R2 存储、域名解析与安全配置。",
+      "categories": ["cloud", "dev"]
+    },
+    "com.stripe/mcp": {
+      "nameZh": "Stripe 支付与账单",
+      "descriptionZh": "对接 Stripe 支付平台，查询与管理客户、订单、订阅和账单数据。",
+      "categories": ["finance"]
+    },
+    "app.linear/linear": {
+      "nameZh": "Linear 项目与任务管理",
+      "descriptionZh": "查询、创建和更新 Linear 研发任务、项目进度与迭代周期。",
+      "categories": ["dev", "docs"]
+    },
+    "io.sentry/sentry": {
+      "nameZh": "Sentry 错误与性能追踪",
+      "descriptionZh": "直接查看线上报错堆栈、问题列表与性能监控，辅助快速定位修复问题。",
+      "categories": ["dev", "cloud"]
+    },
+    "com.vercel/vercel-mcp": {
+      "nameZh": "Vercel 部署与项目托管",
+      "descriptionZh": "查询 Vercel 部署日志、线上状态、域名配置与官方文档。",
+      "categories": ["cloud", "dev"]
+    },
+    "com.tavily/tavily-mcp": {
+      "nameZh": "Tavily 实时联网搜索",
+      "descriptionZh": "为 AI 提供高质量实时网页搜索与正文提取能力。",
+      "categories": ["search"]
+    },
+    "com.firecrawl/firecrawl-mcp": {
+      "nameZh": "Firecrawl 网页抓取解析",
+      "descriptionZh": "高效抓取和清洗网页内容，自动转换为干净的 Markdown 与结构化数据。",
+      "categories": ["browser", "search"]
+    },
+    "com.exa/exa-mcp-server": {
+      "nameZh": "Exa 智能语义搜索",
+      "descriptionZh": "面向 AI 的语义网页搜索与代码/资料检索工具。",
+      "categories": ["search", "ai"]
+    }
+  }
+}
