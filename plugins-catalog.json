@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-04T17:22:18Z",
+  "updatedAt": "2026-12-05T15:58:53Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -401,6 +401,53 @@
           "file": "sidecars/dashboard/index.html",
           "targets": [
             "www.gstatic.com"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "antigravity-dock-plugins-community.agy-custom-image",
+      "name": "AGY 自定义生图模型",
+      "version": "1.0.4",
+      "author": "HaoAn",
+      "description": "为 Antigravity 接入自定义生图与改图接口：支持主流官方 API Key 与第三方中转站，可在管理页自动拉取模型列表、设定默认模型并一键测试生图。",
+      "categories": [
+        "utility"
+      ],
+      "type": "node-companion",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-custom-image/releases/download/v1.0.4/antigravity-dock-plugins-community.agy-custom-image-v1.0.4.zip",
+      "homepage": "https://github.com/antigravity-dock-plugins-community/agy-custom-image",
+      "changelog": "## AGY 自定义生图模型 v1.0.4\n\n- 支持接入主流官方接口与各类泛用中转站 API Key（OpenAI 标准生图/改图、对话生图、新版 /v1/responses 接口、Google Gemini 原生生图、Google Imagen 原生接口）。\n- 在设置页支持多套方案管理、一键「自动获取模型列表」（自动识别生图模型与模型声明的可用通道 supported_endpoint_types）、搜索筛选与自定义默认模型。\n- 支持「画面比例 × 清晰度（1K / 2K / 4K / 手填像素）」联动换算与实时预览，支持 quality（低/中/高）与可选 moderation（审查等级 low / high），改图与文生图均完整透传。\n- 提示词规范：AI 统一使用英文编写画面描述与比例要求，图片内需要显示的文字则保留用户原始语言。\n- 支持在线测试生图预览及可选「拦截 AGY 自带生图」开关；严格遵循不乱重试与防重复扣费策略，报错自动附带请求编号。",
+      "sha256": "5cf767431726a3d34c7d8ab5dfbb9843884894e06535929f19a948c1b9e1ac24",
+      "size": 62253,
+      "publishedAt": "2026-12-05T15:53:43Z",
+      "releaseTag": "v1.0.4",
+      "upstreamRepo": "antigravity-dock-plugins-community/agy-custom-image",
+      "riskLevel": "low",
+      "riskFindings": [
+        {
+          "severity": "low",
+          "code": "MANAGER_BRIDGE_PROCESS_CONTROL",
+          "title": "请求管理器白名单清理 Antigravity 子进程",
+          "detail": "插件通过管理器提供的安全白名单代办通道关闭卡死的 Antigravity 子进程，不会触碰主窗口或其他软件",
+          "file": "index.mjs",
+          "targets": []
+        },
+        {
+          "severity": "low",
+          "code": "EXTERNAL_NETWORK",
+          "title": "向外部网址发送或请求数据",
+          "detail": "代码会连接外部地址：your-relay.com、your-relay-domain.com、meta-api.vip、api.openai.com、generativelanguage.googleapis.com、api.siliconflow.cn、ark.cn-beijing.volces.com、api.x.ai",
+          "file": "settings.html",
+          "targets": [
+            "your-relay.com",
+            "your-relay-domain.com",
+            "meta-api.vip",
+            "api.openai.com",
+            "generativelanguage.googleapis.com",
+            "api.siliconflow.cn",
+            "ark.cn-beijing.volces.com",
+            "api.x.ai"
           ]
         }
       ]
