@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-05T16:51:11Z",
+  "updatedAt": "2026-12-05T17:17:07Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -408,20 +408,20 @@
     {
       "id": "antigravity-dock-plugins-community.agy-custom-image",
       "name": "AGY 自定义生图模型",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "author": "HaoAn",
       "description": "为 Antigravity 接入自定义生图与改图接口：支持主流官方 API Key 与第三方中转站，可在管理页自动拉取模型列表、设定默认模型并一键测试生图。",
       "categories": [
         "utility"
       ],
       "type": "node-companion",
-      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-custom-image/releases/download/v1.1.1/antigravity-dock-plugins-community.agy-custom-image-v1.1.1.zip",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-custom-image/releases/download/v1.1.2/antigravity-dock-plugins-community.agy-custom-image-v1.1.2.zip",
       "homepage": "https://github.com/antigravity-dock-plugins-community/agy-custom-image",
-      "changelog": "### 新增与优化 (v1.1.1)\n- **对话底栏生图模型快捷切换**：在原有模型按钮旁新增独立圆角描边切换胶囊（完全隔离于原文字模型菜单外，兼容各类 UI 美化插件与亮暗/毛玻璃主题）。\n- **自带与自定义免重启秒切**：顶部固定 **AGY 自带 · Nano Banana 2.1**，点选后立即切换为内置通道；中间按厂商（OpenAI、Google、阿里/通义、xAI、Flux、字节跳动等）自动分类，**仅保留接口列表内的生图模型**（自动隐藏语言模型与多余占位模型），支持鼠标悬浮展开二级模型列表及实时搜索。\n- **厂商矢量图标 & 星云流光滑条**：统一采用对应厂商彩色/矢量品牌图标，底部滑条复用 Obsidian Prism Lite 星云流光能量滑条，根据当前所选生图模型自动切换调节「生成质量（自动/低/中/高）」或「清晰度档位（自动/1K/2K/4K）」及常用比例。\n- **交互细节打磨**：修复调节滑条时卡片闪烁问题；选完二级菜单模型后保持弹窗常开，方便连续调节质量/清晰度档位；停用插件时优雅卸载界面挂件。",
-      "sha256": "fd4f54c05ba487875e2f973cfeb52afe58167e5a99ece88b2fedbf47243d9f16",
-      "size": 91322,
-      "publishedAt": "2026-12-05T16:50:46Z",
-      "releaseTag": "v1.1.1",
+      "changelog": "### 修复与优化 (v1.1.2)\n- **修复 4K 大图回传撑爆连接问题**：当生成的 2K/4K 高清图（例如 3840×2160、20+ MB 的 PNG）已保存到本地磁盘后，工具不再把超大原图编码直接塞进消息通道内，改为直接返回文件路径与真实像素宽高，彻底解决出真 4K 图时连接中断的问题。\n- **优化 4K 预设规格与阶梯兼容回退**：将各比例 4K 预设调整为更通用的标准规格（如 16:9 -> 3840x2160、9:16 -> 2160x3840、1:1 -> 2880x2880），且当接口不支持 4K 时优先逐级回退至 **2K** 再尝试标准尺寸，不再直接跳降到最低标准分辨率。",
+      "sha256": "922111874e255cb55cacb7c347c7ca28f266e4b99795eab212574cf5498d8258",
+      "size": 93265,
+      "publishedAt": "2026-12-05T17:16:30Z",
+      "releaseTag": "v1.1.2",
       "upstreamRepo": "antigravity-dock-plugins-community/agy-custom-image",
       "riskLevel": "low",
       "riskFindings": [
