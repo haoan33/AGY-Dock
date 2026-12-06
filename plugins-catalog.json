@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-06T06:11:51Z",
+  "updatedAt": "2026-12-06T06:56:52Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -49,20 +49,20 @@
     {
       "id": "agy-telemetry",
       "name": "Antigravity Telemetry (会话与上下文监控)",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "author": "HaoAn",
       "description": "在对话右上角极简显示输出速度、缓存命中率与上下文占比，悬停展示完整统计与响应模型。",
       "categories": [
         "monitor"
       ],
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-telemetry/releases/download/v1.4.0/agy-telemetry-v1.4.0.zip",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-telemetry/releases/download/v1.5.0/agy-telemetry-v1.5.0.zip",
       "homepage": "https://github.com/antigravity-dock-plugins-community/agy-telemetry",
-      "changelog": "- 新增快速双击对话右上角上下文占比按钮即可一键触发原生 \\/compact\\ 压缩当前对话上下文，且不会清空或干扰输入框中正在编写的内容与附件。\n- 增加防误触保护：AI 正在回复时禁止中途打断并给出提示，空对话或 3 秒冷却期内自动防重入，并在按钮旁弹出轻量状态提示。\n- 在上下文详情浮窗底部新增操作提示。",
-      "sha256": "d5b79fb0dedd14caef83238da6af58de9966d760b893dbf3069dc693002ecd38",
-      "size": 36814,
-      "releaseTag": "v1.4.0",
-      "publishedAt": "2026-12-03T15:16:30Z",
+      "changelog": "- 新增云端项目（Cloud Sessions）上下文用量与百分比显示支持：当云端会话未下发 contextWindowUsage 时，自动从模型实际响应中读取当前上下文占用量与最大窗口容量。\n- 新增云端上下文展开明细支持：根据首轮基准请求自动推算「指令与工具 (估算)」与「对话消息」占用，完整展示进度条以及「用户输入 (估算) / 模型回复 (估算) / 工具记录 (估算)」展开明细与响应模型历史（弹窗标题附带轻量「推算」标记）。\n- 新增云端长对话后台分页补齐兜底：当旧的历史查询接口在云端不可用时，自动改用独立临时流分页拉取第 0 步起全部历史记录，不干扰当前界面滚动，确保「会话统计」和「Token 用量」统计完整。",
+      "sha256": "ddb30f3f22a341584ee4d1504983b38fde570adc52342d253d0f1da828bb31c6",
+      "size": 40764,
+      "releaseTag": "v1.5.0",
+      "publishedAt": "2026-12-06T06:56:39Z",
       "upstreamRepo": "antigravity-dock-plugins-community/agy-telemetry",
       "riskLevel": "none",
       "riskFindings": []
