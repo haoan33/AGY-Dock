@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-05T17:17:07Z",
+  "updatedAt": "2026-12-06T06:11:51Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -192,20 +192,29 @@
     {
       "id": "aembers.gemineko-hive",
       "name": "Gemineko Hive · 基米窝",
-      "version": "1.0.5",
+      "version": "1.2.5",
       "author": "AEmbers (AGY Dock 适配: HaoAn)",
       "description": "Google Antigravity 主题引擎与社区商店：13 槽位控件商店、Theme Studio MCP、5 角色动态立绘与语音包、光学主题与口令换肤、17 项成就皮肤、表情贴纸及 O(1) 流式性能优化。",
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/gemineko-hive/releases/download/v1.0.5/aembers.gemineko-hive-v1.0.5.zip",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/gemineko-hive/releases/download/v1.2.5/aembers.gemineko-hive-v1.2.5.zip",
       "homepage": "https://github.com/AEmbers/gemineko-hive",
-      "changelog": "- 依据最新 AGY Dock 插件接入规范在 `agy-plugin.json` 补齐标准分类标签 `categories: [\"ui\", \"fun\"]` 与原作者署名 `AEmbers (AGY Dock 适配: HaoAn)`。\n- 在 AGY Dock 打包流程彻底排除独立自更新程序 `src/sidecar/self-updater.mjs`，并在主题工坊 UI 中隐藏托管模式下的内置检查更新与自动静默更新控件，统一由 AGY Dock 插件市场管理更新。\n- 修复离线 MCP 处理器对已裁剪文件的静默依赖并重建 `dist/gemineko-hive.js`；同时调整上游自动检查脚本为每天北京时间 `23:23` 运行。",
-      "sha256": "3bde441252719c45390734b350b3664daa0b475abfd1e827e64230bc56a73764",
-      "size": 85738749,
-      "publishedAt": "2026-12-02T17:09:45Z",
-      "releaseTag": "v1.0.5",
+      "changelog": "同步上游 v1.2.4（新增 17 槽位开放控件商店、无框全息数据观测台、手机直连/中继与工作区只读桥接、隐私脱敏展示与 2.38.0 界面适配），隔离独立版 Windows 计划任务与自动更新模块以通过 AGY Dock 安全筛查，并新增全息数据观测台共存开关。",
+      "sha256": "0d5420e32d16322f0fb126ddd5264334c2ce6ca5b5b16ee7e6980be4e5d22a98",
+      "size": 88476599,
+      "publishedAt": "2026-12-06T05:42:02Z",
+      "releaseTag": "v1.2.5",
       "upstreamRepo": "antigravity-dock-plugins-community/gemineko-hive",
-      "riskLevel": "none",
-      "riskFindings": [],
+      "riskLevel": "low",
+      "riskFindings": [
+        {
+          "severity": "low",
+          "code": "READS_CONVERSATION_DATA",
+          "title": "读取 Antigravity 对话或工作区记录",
+          "detail": "代码会读取本地对话历史或工作区记录目录",
+          "file": "src/sidecar/mobile-bridge.mjs",
+          "targets": []
+        }
+      ],
       "categories": [
         "ui",
         "fun"
@@ -214,20 +223,34 @@
     {
       "id": "haoan33.agy-beautify",
       "name": "AGY Beautify",
-      "version": "2.1.2",
+      "version": "2.2.2",
       "author": "hongyanmo (AGY Dock 适配: HaoAn)",
       "description": "Google Antigravity 2.0 模块化美化与效率套件：10 项 DIY 开关、6 套氛围预设（含赛博霓虹夜城/森屿自然）与 8 档字体包、液态玻璃、纯解码 tok/s 与 Token/美元监控台、自动压缩上下文、实时思维链、星尘滑条、界面汉化、右键定位与 Office 预览。",
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-beautify/releases/download/v2.1.2/haoan33.agy-beautify-v2.1.2.zip",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-beautify/releases/download/v2.2.2/haoan33.agy-beautify-v2.2.2.zip",
       "homepage": "https://github.com/antigravity-dock-plugins-community/agy-beautify",
-      "changelog": "- 依据最新 AGY Dock 插件接入规范在 `agy-plugin.json` 补齐标准分类标签 `categories: [\"ui\", \"monitor\", \"i18n\", \"docs\"]`，并对齐独立社区仓库主页 `https://github.com/antigravity-dock-plugins-community/agy-beautify`（继续保留原作者 `hongyanmo/agy-beautify` 署名与链接）。\n- 强化 `scripts/package.py` 与自动化测试，校验标准分类枚举并确保禁用独立模块（`updater.mjs`、`proxy_bridge.mjs`、`setup_notun.mjs`、`sidecar.json`、`ext_subagent.mjs`、`hooks.json`、`mcp_config.json`）不打入分发包。\n- 调整上游自动检查脚本运行时间为每天北京时间 `23:07`（避开整点调度高峰）并补全剥离列表。",
-      "sha256": "a5bd5c166aab4d19a7017b0a88847021cccc399113df68b2ba505c5048e6e13e",
-      "size": 454587,
-      "publishedAt": "2026-12-02T17:05:58Z",
-      "releaseTag": "v2.1.2",
+      "changelog": "同步上游 v2.2.1（新增模块 #14 飞书/企微远程消息桥、纯 JS 二维码扫码绑定、交互卡片与完成防误报检查、适配新版主程序），并保留 AGY Dock 托管隔离与设置页。",
+      "sha256": "f29c0d5ff2eb3e5bd6dca7283c58067ea155bc99f01f62cefde70db359a3cead",
+      "size": 513130,
+      "publishedAt": "2026-12-06T05:31:58Z",
+      "releaseTag": "v2.2.2",
       "upstreamRepo": "antigravity-dock-plugins-community/agy-beautify",
       "riskLevel": "low",
       "riskFindings": [
+        {
+          "severity": "low",
+          "code": "EXTERNAL_NETWORK",
+          "title": "向外部网址发送或请求数据",
+          "detail": "代码会连接外部地址：openws.work.weixin.qq.com、open.feishu.cn、open.larksuite.com、accounts.feishu.cn、accounts.larksuite.com",
+          "file": "sidecars/beautify_hub/im_bridge.mjs",
+          "targets": [
+            "openws.work.weixin.qq.com",
+            "open.feishu.cn",
+            "open.larksuite.com",
+            "accounts.feishu.cn",
+            "accounts.larksuite.com"
+          ]
+        },
         {
           "severity": "low",
           "code": "EXTERNAL_NETWORK",
