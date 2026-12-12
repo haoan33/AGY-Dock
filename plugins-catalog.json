@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-09T15:09:03Z",
+  "updatedAt": "2026-12-12T18:53:43Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -70,20 +70,20 @@
     {
       "id": "agy-quota-badge",
       "name": "Antigravity Quota Badge",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "author": "HaoAn",
       "description": "在模型选择器旁显示 5 小时与周额度，悬停查看原生剩余额度和重置倒计时，支持低饱和/高饱和与自定义配色及刷新频率配置。",
       "categories": [
         "monitor"
       ],
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-quota-badge/releases/download/v1.2.1/agy-quota-badge-v1.2.1.zip",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-quota-badge/releases/download/v1.2.2/agy-quota-badge-v1.2.2.zip",
       "homepage": "https://github.com/antigravity-dock-plugins-community/agy-quota-badge",
-      "changelog": "修复首次打开 Antigravity 停留在首页时额度图标可能不显示、必须手动点进任意会话才会出现的问题：冷启动等待首页界面就绪后再挂载，不再将尚未加载完成的首页误判为忽略页面，并补齐加载中重试与瞬态错误恢复机制。",
-      "sha256": "bdb1b1fb19ccf0065b2aaa3bff9a159731700c9af1f7f16746175c378aab4f6b",
-      "size": 37020,
-      "releaseTag": "v1.2.1",
-      "publishedAt": "2026-12-02T16:49:49Z",
+      "changelog": "适配 Antigravity 44.9.1 新版 input-box-bottom-toolbar、外层包装容器及 model-selector-mode-pill，修复更新后额度圆标消失的问题。",
+      "sha256": "90acb2f8ebe2a8680e16ef2ea30085ebf34d51dcdd4132185bf1f75230f73d28",
+      "size": 37533,
+      "releaseTag": "v1.2.2",
+      "publishedAt": "2026-12-12T18:50:31Z",
       "upstreamRepo": "antigravity-dock-plugins-community/agy-quota-badge",
       "riskLevel": "none",
       "riskFindings": []
@@ -413,20 +413,20 @@
     {
       "id": "antigravity-dock-plugins-community.agy-custom-image",
       "name": "AGY 自定义生图模型",
-      "version": "1.1.2",
+      "version": "1.1.3",
       "author": "HaoAn",
       "description": "为 Antigravity 接入自定义生图与改图接口：支持主流官方 API Key 与第三方中转站，可在管理页自动拉取模型列表、设定默认模型并一键测试生图。",
       "categories": [
         "utility"
       ],
       "type": "node-companion",
-      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-custom-image/releases/download/v1.1.2/antigravity-dock-plugins-community.agy-custom-image-v1.1.2.zip",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-custom-image/releases/download/v1.1.3/antigravity-dock-plugins-community.agy-custom-image-v1.1.3.zip",
       "homepage": "https://github.com/antigravity-dock-plugins-community/agy-custom-image",
-      "changelog": "### 修复与优化 (v1.1.2)\n- **修复 4K 大图回传撑爆连接问题**：当生成的 2K/4K 高清图（例如 3840×2160、20+ MB 的 PNG）已保存到本地磁盘后，工具不再把超大原图编码直接塞进消息通道内，改为直接返回文件路径与真实像素宽高，彻底解决出真 4K 图时连接中断的问题。\n- **优化 4K 预设规格与阶梯兼容回退**：将各比例 4K 预设调整为更通用的标准规格（如 16:9 -> 3840x2160、9:16 -> 2160x3840、1:1 -> 2880x2880），且当接口不支持 4K 时优先逐级回退至 **2K** 再尝试标准尺寸，不再直接跳降到最低标准分辨率。",
-      "sha256": "922111874e255cb55cacb7c347c7ca28f266e4b99795eab212574cf5498d8258",
-      "size": 93265,
-      "publishedAt": "2026-12-05T17:16:30Z",
-      "releaseTag": "v1.1.2",
+      "changelog": "适配 Antigravity 44.9.1 新版 input-box-bottom-toolbar 与 model-selector-mode-pill 结构，修复更新后对话输入框旁生图模型切换按钮消失的问题。",
+      "sha256": "18ab6b318f2ba9facd3691b97e00aa8fdc7cde9e960e3a5ba7ed9e6f201c9193",
+      "size": 94201,
+      "publishedAt": "2026-12-12T18:47:18Z",
+      "releaseTag": "v1.1.3",
       "upstreamRepo": "antigravity-dock-plugins-community/agy-custom-image",
       "riskLevel": "low",
       "riskFindings": [
