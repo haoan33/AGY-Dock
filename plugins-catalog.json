@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-12-12T18:53:43Z",
+  "updatedAt": "2026-12-14T06:46:51Z",
   "plugins": [
     {
       "id": "office-viewer",
@@ -266,20 +266,20 @@
     {
       "id": "haoan33.agy-profile-memory",
       "name": "AGY 个人档案与记忆库",
-      "version": "1.0.7",
+      "version": "1.0.8",
       "author": "HaoAn",
       "description": "加密个人档案库与长期记忆管理插件：纯内存解密、聊天消息下方弹出密码解锁卡片、支持手机动态验证器（微软/谷歌/苹果密码等）找回密码，以及类 Codex 分层长期记忆管理。",
       "categories": [
         "utility"
       ],
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-profile-memory/releases/download/v1.0.7/haoan33.agy-profile-memory-v1.0.7.zip",
+      "downloadUrl": "https://github.com/antigravity-dock-plugins-community/agy-profile-memory/releases/download/v1.0.8/haoan33.agy-profile-memory-v1.0.8.zip",
       "homepage": "https://github.com/antigravity-dock-plugins-community/agy-profile-memory",
-      "changelog": "## AGY 个人档案与记忆库 v1.0.7\n\n- **修复多步骤任务自动记忆提醒把回复正文折叠隐藏的问题**：不再在 AI 回复完成后强行拦路补记记忆（避免 Antigravity 界面把前面写好的大段正文全部折叠进「已工作 X 分钟」里），改为在 AI 连续操作达到设定步数、**准备输出正式回答之前**于后台悄悄提醒顺手记录，随后正常一次性输出完整正文，彻底告别“小尾巴”遮挡正文。\n- **跨轮次步数隔离优化**：切换新消息对话后自动清零重算操作步数，避免前一次任务残留影响下一轮问答。\n- **同步优化设置页文案**：将「交互与偏好」中的自动记忆开关说明更新为更容易理解的表述。",
-      "sha256": "9823b85db09ad8381beca1d89ca20d0c1d4ea95a128ecc76e321bf3287072227",
-      "size": 87540,
-      "publishedAt": "2026-12-04T16:50:23Z",
-      "releaseTag": "v1.0.7",
+      "changelog": "## AGY 个人档案与记忆库 v1.0.8\n\n- **修复聊天窗口识别失败、密码卡片弹不出来的问题**：适配新版 Antigravity 聊天界面使用的本地 `http://` 地址，确保插件能够正常连上当前打开的聊天窗口并弹出解锁或建档卡片。\n- **增强连接自愈能力**：当软件刚打开尚未完成加载，或中间连接意外断开时，调用个人档案前会自动重新探测并等待窗口就绪后再弹出卡片，减少“找不到聊天窗口”的报错。",
+      "sha256": "d4fd3c6b51d2bfee999cd79b818a2e2a7cc4fb641f7cfcfe1b6c1a49224fdac1",
+      "size": 89206,
+      "publishedAt": "2026-12-14T06:46:23Z",
+      "releaseTag": "v1.0.8",
       "upstreamRepo": "antigravity-dock-plugins-community/agy-profile-memory",
       "riskLevel": "none",
       "riskFindings": []
