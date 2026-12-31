@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "repository": "haoan33/AGY-Dock",
-  "updatedAt": "2026-11-28T07:54:29Z",
+  "updatedAt": "2026-12-31T15:31:16Z",
   "plugins": [
     {
       "id": "wsnmm3.agy-selection-translate",
       "name": "划词翻译 · Selection Translate",
-      "version": "2.0.1",
+      "version": "2.0.2",
       "author": "wsnmm3",
       "description": "独立的 Antigravity 划词翻译插件——选中英文先弹出「翻译」按钮，点击才发起翻译，支持长文本分段与浅/深色双主题。",
       "categories": [
@@ -14,13 +14,13 @@
         "utility"
       ],
       "type": "node-cdp",
-      "downloadUrl": "https://github.com/wsnmm3/agy-selection-translate/releases/download/v2.0.1/wsnmm3.agy-selection-translate-v2.0.1.zip",
+      "downloadUrl": "https://github.com/WYGHS6/agy-selection-translate/releases/download/v2.0.2/AGY.-v2.0.2.zip",
       "homepage": "https://github.com/wsnmm3/agy-selection-translate",
-      "changelog": "### 更新内容\n- 新增 \u0007gy-plugin.json（id: wsnmm3.agy-selection-translate，\type: node-cdp），原生兼容 [AGY-Dock](https://github.com/haoan33/AGY-Dock) 第三方市场一键安装与自动更新\n- [server/translate_mcp.mjs](server/translate_mcp.mjs) 新增 --daemon / --stop 无头单实例守护模式，保留原有 Antigravity MCP stdio 模式不变\n- 随包附带 wsnmm3.agy-selection-translate-v2.0.1.zip（已通过 AGY-Dock/scripts/scan-plugin.mjs 安全扫描）",
-      "sha256": "1679da4cc631be67dfaf9e6eec74f0729cbe90d51fc0523418ccb0dea1072888",
-      "size": 11507,
-      "publishedAt": "2026-11-28T07:52:57Z",
-      "releaseTag": "v2.0.1",
+      "changelog": "v2.0.2：独立插件版同步公开候选版、Google/MyMemory 容错、兼容 theme-patch v6.5.2 与四插件共存，新增 AI Agent 一键安装指引",
+      "sha256": "3e2b16fabce1992b8abee2b88863a2919317e85e079b03c4aa2caf9e3a35b4e2",
+      "size": 14946,
+      "publishedAt": "2026-12-31T07:18:05Z",
+      "releaseTag": "v2.0.2",
       "upstreamRepo": "wsnmm3/agy-selection-translate",
       "riskLevel": "low",
       "riskFindings": [
